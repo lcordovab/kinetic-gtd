@@ -1,0 +1,165 @@
+export type Lang = 'EN' | 'IT' | 'ES' | 'PT';
+export type TabId = 'wellness' | 'execute' | 'gatekeeper' | 'autopilot' | 'focus';
+export type EnergyLevel = 'E-Low' | 'E-Mid' | 'E-High';
+export type TaskStatus = 'ACTIVE' | 'WAIT' | 'DONE' | 'PARKED';
+export type ProjectStatus = 'ACTIVE' | 'PARKED' | 'COMPLETED' | 'SIMPLIFIED';
+export type KitShape = 'flat' | 'fields';
+
+export interface KitField {
+  label: string;
+  val: string;
+}
+
+export interface TaskItem {
+  id: string;
+  status: TaskStatus;
+  decay: number; // Normalized 0..5 (>= 4 = High Decay)
+  rawDecay?: string | number;
+  energy: EnergyLevel;
+  context: string;
+  time_mins: number;
+  burn_rate_eur_wk: number;
+  days_open: number;
+  project_code: string;
+  title_en: string;
+  title_it: string;
+  title_es: string;
+  title_pt: string;
+  silent_decay_en: string;
+  anchor_en: string;
+  kit_lang: Lang;
+  kit_fields: KitField[];
+  kit_shape: KitShape;
+  qual_tag: string;
+  updated_at: string;
+}
+
+export interface ProjectItem {
+  code: string;
+  status: ProjectStatus;
+  domain: string;
+  title: string;
+  desired_outcome: string;
+  active_task_id: string;
+  scratchpad_notes: string;
+}
+
+export interface AutopilotItem {
+  id: string;
+  category: string;
+  frequency: string;
+  title: string;
+  details: string;
+  status_value: string;
+  target_value: string;
+}
+
+export interface WellnessLogItem {
+  date: string;
+  week_label: string;
+  task_id: string;
+  action_type: string;
+  qual_tag: string;
+  impact_points: number;
+  notes: string;
+}
+
+export interface PriceWatchItem {
+  id: string;
+  item: string;
+  target_condition: string;
+  notes: string;
+  status: string;
+}
+
+export interface BrainParkItem {
+  timestamp: string;
+  raw_text: string;
+  lang_detected: Lang;
+  status: string;
+}
+
+export interface ConfigRadarItem {
+  key: string;
+  value: string;
+  description: string;
+}
+
+export interface RadarEvent {
+  title: string;
+  start: string;
+  end: string;
+}
+
+export interface RadarPayload {
+  upcoming_events: RadarEvent[];
+  holidays: RadarEvent[];
+  birthdays: RadarEvent[];
+  visitor_flag: boolean;
+}
+
+export interface GmailReplyItem {
+  subject: string;
+  snippet: string;
+  id: string;
+}
+
+export interface MilestoneItem {
+  date: string;
+  label: string;
+}
+
+export interface KineticSnapshot {
+  timestamp: string;
+  tasks: TaskItem[];
+  projects: ProjectItem[];
+  autopilot: AutopilotItem[];
+  wellnessLog: WellnessLogItem[];
+  priceWatch: PriceWatchItem[];
+  brainPark: BrainParkItem[];
+  configRadar: ConfigRadarItem[];
+  radar: RadarPayload;
+  gmailReplies: GmailReplyItem[];
+}
+
+export type SyncState = 'synced' | 'syncing' | 'offline' | 'demo';
+
+export interface VaultCredentials {
+  appsScriptUrl: string;
+  syncToken: string;
+}
+
+export interface FairMeterWeights {
+  energyRefunded: number;
+  strategicLeverage: number;
+  peaceProtected: number;
+  fulfillmentLived: number;
+}
+
+export interface LocalPrefs {
+  activeLang: Lang;
+  rawEnergyPct: number;
+  morningMode: 'RECOVERY' | 'ACTIVE_GYM';
+  partnerBusyWeekend: boolean;
+  eveningBrakeEnabled: boolean;
+  fairMeterWeights: FairMeterWeights;
+  installmentsPaid: [boolean, boolean, boolean];
+  stuckDraftTitle?: string;
+}
+
+export type SheetActionType =
+  | 'COMPLETE_TASK'
+  | 'ADD_BRAIN_PARK'
+  | 'UPDATE_KIT'
+  | 'MOVE_TO_WAIT'
+  | 'UPDATE_AUTOPILOT'
+  | 'LOG_WELLNESS'
+  | 'SIMPLIFY_PROJECT'
+  | 'ACTIVATE_PROJECT';
+
+export interface QueuedMutation {
+  id: string;
+  action: SheetActionType;
+  payload: Record<string, unknown>;
+  createdAt: string;
+}

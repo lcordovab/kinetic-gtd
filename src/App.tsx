@@ -1,0 +1,498 @@
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { Moon } from 'lucide-react';
+import type {
+  AutopilotItem,
+  FairMeterWeights,
+  KineticSnapshot,
+  KitField,
+  Lang,
+  LocalPrefs,
+  ProjectItem,
+  QueuedMutation,
+  SheetActionType,
+  SyncState,
+  TabId,
+  TaskItem,
+  VaultCredentials,
+} from './types/gtd';
+import { I18nProvider, useI18n } from './lib/i18n';
+import {
+  clearVaultDevice,
+  getVaultCreds,
+  loadLocalPrefs,
+  saveLocalPrefs,
+  saveVaultCreds,
+} from './lib/vault';
+import {
+  fetchLiveSnapshot,
+  flushQueue,
+  loadQueue,
+  loadSnapshotCache,
+  postMutation,
+  saveQueue,
+  saveSnapshotCache,
+  serializeKitJson,
+} from './lib/sheetsApi';
+import { createDemoSnapshot } from './data/demoData';
+import { UnlockVault } from './components/UnlockVault';
+import { Header } from './components/Header';
+import { BrainParkBar } from './components/BrainParkBar';
+import { BottomNav } from './components/BottomNav';
+import { SettingsModal } from './components/SettingsModal';
+import { WellnessView } from './views/WellnessView';
+import { ExecuteNowView } from './views/ExecuteNowView';
+import { GatekeeperView } from './views/GatekeeperView';
+import { AutopilotView } from './views/AutopilotView';
+import { FocusCalmView } from './views/FocusCalmView';
+
+function getIsoWeekLabel(d: Date): string {
+  const tmp = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const day = tmp.getUTCDay() || 7;
+  tmp.setUTCDate(tmp.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(tmp.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil(((tmp.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  return `${tmp.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
+const CockpitShell: React.FC<{
+  prefs: LocalPrefs;
+  onUpdatePrefs: (patch: Partial<LocalPrefs>) => void;
+}> = ({ prefs, onUpdatePrefs }) => {
+  const { lang, t } = useI18n();
+  const [creds, setCreds] = useState<VaultCredentials | null>(() => getVaultCreds());
+  const [demoMode, setDemoMode] = useState(false);
+  const [snapshot, setSnapshot] = useState<KineticSnapshot | null>(() => {
+    const c = getVaultCreds();
+    return c ? loadSnapshotCache() : null;
+  });
+  const [syncState, setSyncState] = useState<SyncState>(() =>
+    getVaultCreds() ? 'offline' : 'demo',
+  );
+  const [queuedCount, setQueuedCount] = useState<number>(() => loadQueue().length);
+  const [activeTab, setActiveTab] = useState<TabId>('wellness');
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [pinnedTaskId, setPinnedTaskId] = useState<string | null>(null);
+  const [openKitTaskId, setOpenKitTaskId] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 2400);
+  }, []);
+
+  const syncWithSheet = useCallback(async (activeCreds: VaultCredentials) => {
+    setSyncState('syncing');
+    const remaining = await flushQueue(activeCreds);
+    setQueuedCount(remaining.length);
+    const result = await fetchLiveSnapshot(activeCreds);
+    if (!result.error) {
+      setSnapshot(result.snapshot);
+      setSyncState(remaining.length > 0 ? 'offline' : 'synced');
+    } else {
+      setSyncState('offline');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (creds && !demoMode) {
+      syncWithSheet(creds);
+    }
+  }, [creds, demoMode, syncWithSheet]);
+
+  useEffect(() => {
+    const onOnline = () => {
+      if (creds && !demoMode) syncWithSheet(creds);
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [creds, demoMode, syncWithSheet]);
+
+  const mutate = useCallback(
+    async (action: SheetActionType, payload: Record<string, unknown>) => {
+      if (!creds || demoMode) return;
+      const ok = await postMutation(creds, action, payload);
+      if (!ok) {
+        const next: QueuedMutation[] = [
+          ...loadQueue(),
+          { id: `${Date.now()}-${Math.random()}`, action, payload, createdAt: new Date().toISOString() },
+        ];
+        saveQueue(next);
+        setQueuedCount(next.length);
+        setSyncState('offline');
+      } else {
+        setSyncState('synced');
+      }
+    },
+    [creds, demoMode],
+  );
+
+  const commitSnapshot = useCallback(
+    (updater: (prev: KineticSnapshot) => KineticSnapshot) => {
+      setSnapshot((prev) => {
+        if (!prev) return prev;
+        const next = updater(prev);
+        if (!demoMode) saveSnapshotCache(next);
+        return next;
+      });
+    },
+    [demoMode],
+  );
+
+  const handleUnlock = async (
+    newCreds: VaultCredentials,
+    skipVerify = false,
+  ): Promise<'ok' | 'unauthorized' | 'network'> => {
+    if (skipVerify) {
+      saveVaultCreds(newCreds);
+      setCreds(newCreds);
+      setDemoMode(false);
+      setSnapshot(loadSnapshotCache() ?? createEmptySnapshot());
+      setSyncState('offline');
+      return 'ok';
+    }
+    const res = await fetchLiveSnapshot(newCreds);
+    if (res.error === 'unauthorized') return 'unauthorized';
+    if (res.error === 'network') return 'network';
+    saveVaultCreds(newCreds);
+    setCreds(newCreds);
+    setDemoMode(false);
+    setSnapshot(res.snapshot);
+    setSyncState('synced');
+    return 'ok';
+  };
+
+  const handleStartDemo = () => {
+    setDemoMode(true);
+    setSnapshot(createDemoSnapshot());
+    setSyncState('demo');
+    setActiveTab('wellness');
+  };
+
+  const handleLockClear = () => {
+    clearVaultDevice();
+    setCreds(null);
+    setDemoMode(false);
+    setSnapshot(null);
+    setQueuedCount(0);
+    setPinnedTaskId(null);
+    setOpenKitTaskId(null);
+    setActiveTab('wellness');
+  };
+
+  const handleLogWellness = useCallback(
+    (actionType: string, qualTag: string, pts: number, notes: string, taskId = 'MANUAL') => {
+      const now = new Date();
+      const dateStr = now.toISOString().split('T')[0];
+      const weekLabel = getIsoWeekLabel(now);
+      commitSnapshot((prev) => ({
+        ...prev,
+        wellnessLog: [
+          ...prev.wellnessLog,
+          {
+            date: dateStr,
+            week_label: weekLabel,
+            task_id: taskId,
+            action_type: actionType,
+            qual_tag: qualTag,
+            impact_points: pts,
+            notes,
+          },
+        ],
+      }));
+      void mutate('LOG_WELLNESS', {
+        date: dateStr,
+        week_label: weekLabel,
+        task_id: taskId,
+        action_type: actionType,
+        qual_tag: qualTag,
+        impact_points: pts,
+        notes,
+      });
+    },
+    [commitSnapshot, mutate],
+  );
+
+  const handleBrainPark = (rawText: string, detectedLang: Lang) => {
+    const ts = new Date().toISOString();
+    commitSnapshot((prev) => ({
+      ...prev,
+      brainPark: [
+        { timestamp: ts, raw_text: rawText, lang_detected: detectedLang, status: 'UNPROCESSED' },
+        ...prev.brainPark,
+      ],
+    }));
+    void mutate('ADD_BRAIN_PARK', { raw_text: rawText, lang_detected: detectedLang });
+  };
+
+  const handleCompleteTask = (task: TaskItem) => {
+    commitSnapshot((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((tk) =>
+        tk.id === task.id ? { ...tk, status: 'DONE', updated_at: new Date().toISOString() } : tk,
+      ),
+    }));
+    if (pinnedTaskId === task.id) setPinnedTaskId(null);
+    if (openKitTaskId === task.id) setOpenKitTaskId(null);
+    void mutate('COMPLETE_TASK', { task_id: task.id });
+    handleLogWellness('COMPLETION', task.qual_tag || 'Peace Protected', 3, task.title_en, task.id);
+    showToast(t('execute.completedToast', { tag: task.qual_tag || t('tags.peaceProtected') }));
+  };
+
+  const handleWaitTask = (task: TaskItem) => {
+    commitSnapshot((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((tk) => (tk.id === task.id ? { ...tk, status: 'WAIT' } : tk)),
+    }));
+    if (pinnedTaskId === task.id) setPinnedTaskId(null);
+    void mutate('MOVE_TO_WAIT', { task_id: task.id });
+    showToast(t('execute.waitedToast'));
+  };
+
+  const handleUpdateKit = (task: TaskItem, fields: KitField[]) => {
+    commitSnapshot((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((tk) =>
+        tk.id === task.id ? { ...tk, kit_fields: fields, updated_at: new Date().toISOString() } : tk,
+      ),
+    }));
+    void mutate('UPDATE_KIT', {
+      task_id: task.id,
+      kit_json: serializeKitJson(fields, task.kit_shape),
+    });
+  };
+
+  const handleSimplifyProject = (project: ProjectItem, taskId: string) => {
+    commitSnapshot((prev) => ({
+      ...prev,
+      projects: prev.projects.map((p) =>
+        p.code === project.code ? { ...p, active_task_id: taskId } : p,
+      ),
+    }));
+    void mutate('SIMPLIFY_PROJECT', { project_code: project.code, active_task_id: taskId });
+    handleLogWellness('SIMPLIFICATION', 'Peace Protected', 3, `${project.title} → 1 Task`);
+  };
+
+  const handleActivateProject = (projectCode: string, deactivateCode?: string) => {
+    commitSnapshot((prev) => ({
+      ...prev,
+      projects: prev.projects.map((p) => {
+        if (p.code === projectCode) return { ...p, status: 'ACTIVE' };
+        if (deactivateCode && p.code === deactivateCode) return { ...p, status: 'PARKED' };
+        return p;
+      }),
+    }));
+    void mutate('ACTIVATE_PROJECT', {
+      project_code: projectCode,
+      ...(deactivateCode ? { deactivate_code: deactivateCode } : {}),
+    });
+  };
+
+  const handleUpdateAutopilot = (item: AutopilotItem, nextStatus: string) => {
+    commitSnapshot((prev) => ({
+      ...prev,
+      autopilot: prev.autopilot.map((a) =>
+        a.id === item.id ? { ...a, status_value: nextStatus } : a,
+      ),
+    }));
+    void mutate('UPDATE_AUTOPILOT', { id: item.id, status_value: nextStatus });
+  };
+
+  // Show Unlock Vault when neither live credentials nor demo mode are active
+  if (!creds && !demoMode) {
+    return <UnlockVault onUnlock={handleUnlock} onDemo={handleStartDemo} />;
+  }
+
+  const activeSnap = snapshot ?? createEmptySnapshot();
+
+  return (
+    <div className="min-h-screen bg-canvas text-ink flex flex-col">
+      {/* Pinned Top Chrome */}
+      <div className="sticky top-0 z-20">
+        <Header
+          syncState={demoMode ? 'demo' : syncState}
+          queuedCount={queuedCount}
+          onRefresh={() => {
+            if (creds && !demoMode) void syncWithSheet(creds);
+          }}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
+        {demoMode && (
+          <div className="w-full bg-indigosoft-bg border-b border-indigosoft-border px-3 py-1.5">
+            <div className="max-w-lg mx-auto flex items-center justify-between gap-2 text-[11px] font-semibold text-indigosoft-text">
+              <span className="truncate">{t('sync.demoBanner')}</span>
+              <button
+                type="button"
+                onClick={handleLockClear}
+                className="px-2.5 py-1 rounded-lg bg-surface border border-indigosoft-border text-[10px] font-bold shrink-0"
+              >
+                {t('sync.demoConnect')}
+              </button>
+            </div>
+          </div>
+        )}
+        <BrainParkBar onCapture={handleBrainPark} onToast={showToast} />
+      </div>
+
+      {/* Main Content */}
+      <main className="flex-1 w-full max-w-lg mx-auto px-3 pt-4 safe-pb">
+        {activeTab === 'wellness' && (
+          <WellnessView
+            snapshot={activeSnap}
+            rawEnergyPct={prefs.rawEnergyPct}
+            weights={prefs.fairMeterWeights}
+            onUpdateWeights={(fairMeterWeights: FairMeterWeights) =>
+              onUpdatePrefs({ fairMeterWeights })
+            }
+            onLogRest={() => {
+              handleLogWellness('REST', 'Peace Protected', 2, 'Zero-penalty rest');
+              showToast(t('wellness.restLogged'));
+            }}
+            onPlugDrain={(task) => {
+              setPinnedTaskId(task.id);
+              setOpenKitTaskId(task.id);
+              setActiveTab('execute');
+            }}
+          />
+        )}
+
+        {activeTab === 'execute' && (
+          <ExecuteNowView
+            snapshot={activeSnap}
+            prefs={prefs}
+            pinnedTaskId={pinnedTaskId}
+            openKitTaskId={openKitTaskId}
+            onUpdatePrefs={onUpdatePrefs}
+            onPinTask={setPinnedTaskId}
+            onCompleteTask={handleCompleteTask}
+            onWaitTask={handleWaitTask}
+            onUpdateKit={handleUpdateKit}
+            onToast={showToast}
+          />
+        )}
+
+        {activeTab === 'gatekeeper' && (
+          <GatekeeperView
+            snapshot={activeSnap}
+            onSimplifyProject={handleSimplifyProject}
+            onActivateProject={handleActivateProject}
+            onToast={showToast}
+          />
+        )}
+
+        {activeTab === 'autopilot' && (
+          <AutopilotView
+            snapshot={activeSnap}
+            prefs={prefs}
+            onUpdatePrefs={onUpdatePrefs}
+            onUpdateAutopilot={handleUpdateAutopilot}
+          />
+        )}
+
+        {activeTab === 'focus' && (
+          <FocusCalmView
+            snapshot={activeSnap}
+            prefs={prefs}
+            onUpdatePrefs={onUpdatePrefs}
+            onLogWellness={(type, tag, pts, notes) => handleLogWellness(type, tag, pts, notes)}
+            onJumpToELow={() => {
+              onUpdatePrefs({ rawEnergyPct: 25 });
+              setActiveTab('execute');
+            }}
+            onToast={showToast}
+          />
+        )}
+      </main>
+
+      {/* Bottom Navigation */}
+      <BottomNav activeTab={activeTab} onSelect={setActiveTab} />
+
+      {/* Evening Brake Cooldown Overlay */}
+      {prefs.eveningBrakeEnabled && (
+        <div className="fixed inset-0 z-40 bg-[#1B2430]/95 backdrop-blur-md flex items-center justify-center p-6 text-center text-white">
+          <div className="max-w-xs space-y-4">
+            <div className="w-16 h-16 rounded-full bg-white/10 mx-auto flex items-center justify-center">
+              <Moon className="w-8 h-8 text-indigosoft-border" />
+            </div>
+            <h2 className="text-xl font-extrabold">{t('focus.brakeOverlayTitle')}</h2>
+            <p className="text-sm text-white/80 leading-relaxed">{t('focus.brakeOverlayBody')}</p>
+            <button
+              type="button"
+              onClick={() => onUpdatePrefs({ eveningBrakeEnabled: false })}
+              className="w-full min-h-[48px] rounded-2xl bg-white/15 border border-white/25 text-white text-xs font-bold"
+            >
+              {t('focus.brakeOverlayUnlock')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Settings Modal */}
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        creds={demoMode ? null : creds}
+        syncState={demoMode ? 'demo' : syncState}
+        prefs={prefs}
+        onUpdatePrefs={onUpdatePrefs}
+        onSyncNow={() => {
+          if (creds && !demoMode) void syncWithSheet(creds);
+        }}
+        onLockClear={handleLockClear}
+      />
+
+      {/* Toast */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed left-1/2 -translate-x-1/2 bottom-[84px] z-50 px-4 py-2.5 rounded-full bg-ink text-white text-xs font-bold shadow-lg max-w-[90vw] truncate"
+        >
+          {toast}
+        </div>
+      )}
+
+      {/* Screen-reader lang sync */}
+      <span className="sr-only">{lang}</span>
+    </div>
+  );
+};
+
+function createEmptySnapshot(): KineticSnapshot {
+  return {
+    timestamp: new Date().toISOString(),
+    tasks: [],
+    projects: [],
+    autopilot: [],
+    wellnessLog: [],
+    priceWatch: [],
+    brainPark: [],
+    configRadar: [],
+    radar: { upcoming_events: [], holidays: [], birthdays: [], visitor_flag: false },
+    gmailReplies: [],
+  };
+}
+
+export const App: React.FC = () => {
+  const [prefs, setPrefs] = useState<LocalPrefs>(() => loadLocalPrefs());
+
+  const handleUpdatePrefs = useCallback((patch: Partial<LocalPrefs>) => {
+    setPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      saveLocalPrefs(next);
+      return next;
+    });
+  }, []);
+
+  return (
+    <I18nProvider
+      lang={prefs.activeLang}
+      setLang={(activeLang) => handleUpdatePrefs({ activeLang })}
+    >
+      <CockpitShell prefs={prefs} onUpdatePrefs={handleUpdatePrefs} />
+    </I18nProvider>
+  );
+};
+
+export default App;

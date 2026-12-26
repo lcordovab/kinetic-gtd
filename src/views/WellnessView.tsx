@@ -1,0 +1,421 @@
+import React, { useMemo, useState } from 'react';
+import {
+  BatteryCharging,
+  CheckCircle2,
+  Coffee,
+  Flame,
+  SlidersHorizontal,
+  Sparkles,
+  TrendingUp,
+  Zap,
+} from 'lucide-react';
+import type { FairMeterWeights, KineticSnapshot, TaskItem } from '../types/gtd';
+import { useI18n } from '../lib/i18n';
+import { getConfigValue, getTaskTitle } from '../lib/sheetsApi';
+
+type Horizon = 'today' | '7d' | '30d';
+
+interface WellnessViewProps {
+  snapshot: KineticSnapshot;
+  rawEnergyPct: number;
+  weights: FairMeterWeights;
+  onUpdateWeights: (w: FairMeterWeights) => void;
+  onLogRest: () => void;
+  onPlugDrain: (task: TaskItem) => void;
+}
+
+function isHolidayToday(holidayDatesCsv: string): boolean {
+  const now = new Date();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  const md = `${mm}-${dd}`;
+  return holidayDatesCsv
+    .split(',')
+    .map((s) => s.trim())
+    .includes(md);
+}
+
+export const WellnessView: React.FC<WellnessViewProps> = ({
+  snapshot,
+  rawEnergyPct,
+  weights,
+  onUpdateWeights,
+  onLogRest,
+  onPlugDrain,
+}) => {
+  const { lang, t } = useI18n();
+  const [horizon, setHorizon] = useState<Horizon>('30d');
+  const [editingWeights, setEditingWeights] = useState(false);
+
+  const projectCap = Number(getConfigValue(snapshot.configRadar, 'project_cap', '3')) || 3;
+  const holidayCsv = getConfigValue(snapshot.configRadar, 'holiday_dates', '12-24,12-25,12-26,01-01');
+  const holidayActive = isHolidayToday(holidayCsv) || snapshot.radar.holidays.length > 0;
+
+  const activeProjects = snapshot.projects.filter((p) => p.status === 'ACTIVE');
+  const simplifiedProjects = snapshot.projects.filter((p) => p.status === 'SIMPLIFIED');
+  const parkedProjects = snapshot.projects.filter((p) => p.status === 'PARKED');
+
+  const activeTasks = snapshot.tasks.filter((tk) => tk.status === 'ACTIVE');
+  const highLeakTasks = activeTasks.filter((tk) => tk.decay >= 4 || tk.burn_rate_eur_wk >= 25);
+  const totalWeeklyBurn = highLeakTasks.reduce((sum, tk) => sum + tk.burn_rate_eur_wk, 0);
+
+  const topDrain = useMemo(() => {
+    if (activeTasks.length === 0) return null;
+    return [...activeTasks].sort((a, b) => {
+      const scoreA = a.decay * 18 + a.burn_rate_eur_wk + (a.time_mins <= 10 ? 20 : 0);
+      const scoreB = b.decay * 18 + b.burn_rate_eur_wk + (b.time_mins <= 10 ? 20 : 0);
+      return scoreB - scoreA;
+    })[0];
+  }, [activeTasks]);
+
+  const filteredLog = useMemo(() => {
+    if (horizon === '30d') return snapshot.wellnessLog;
+    const now = Date.now();
+    const cutoffMs = horizon === 'today' ? 1.5 * 86400000 : 7 * 86400000;
+    const hits = snapshot.wellnessLog.filter((item) => {
+      const ts = Date.parse(item.date);
+      if (Number.isNaN(ts)) return true;
+      return now - ts <= cutoffMs;
+    });
+    return hits.length > 0 ? hits : snapshot.wellnessLog.slice(-1);
+  }, [snapshot.wellnessLog, horizon]);
+
+  const weightedScore = useMemo(() => {
+    const multiplierFor = (tag: string): number => {
+      const s = tag.toLowerCase();
+      if (s.includes('energy')) return weights.energyRefunded / 3;
+      if (s.includes('leverage') || s.includes('strategic')) return weights.strategicLeverage / 3;
+      if (s.includes('fulfill')) return weights.fulfillmentLived / 3;
+      return weights.peaceProtected / 3;
+    };
+    const total = filteredLog.reduce(
+      (sum, entry) => sum + entry.impact_points * multiplierFor(entry.qual_tag),
+      0,
+    );
+    return Math.round(total);
+  }, [filteredLog, weights]);
+
+  const fulfillmentPts = useMemo(() => {
+    return snapshot.wellnessLog
+      .filter((w) => w.qual_tag.toLowerCase().includes('fulfill') || w.action_type === 'REST')
+      .reduce((sum, w) => sum + w.impact_points, 0);
+  }, [snapshot.wellnessLog]);
+
+  const weeklySeries = useMemo(() => {
+    const buckets = new Map<string, number>();
+    for (const entry of snapshot.wellnessLog) {
+      const key = entry.week_label || 'W-NOW';
+      buckets.set(key, (buckets.get(key) ?? 0) + entry.impact_points);
+    }
+    const entries = Array.from(buckets.entries()).slice(-5);
+    return entries.length > 0 ? entries : [['W1', 0]];
+  }, [snapshot.wellnessLog]);
+
+  const maxWeekly = Math.max(10, ...weeklySeries.map(([, v]) => Number(v)));
+
+  const coachMessage = holidayActive
+    ? t('wellness.coachHoliday')
+    : rawEnergyPct <= 35
+      ? t('wellness.coachLow')
+      : rawEnergyPct <= 70
+        ? t('wellness.coachMid')
+        : t('wellness.coachHigh');
+
+  const weightRows: { key: keyof FairMeterWeights; labelKey: string; color: string }[] = [
+    { key: 'energyRefunded', labelKey: 'tags.energyRefunded', color: 'accent-emerald-600' },
+    { key: 'strategicLeverage', labelKey: 'tags.strategicLeverage', color: 'accent-indigo-600' },
+    { key: 'peaceProtected', labelKey: 'tags.peaceProtected', color: 'accent-teal-600' },
+    { key: 'fulfillmentLived', labelKey: 'tags.fulfillmentLived', color: 'accent-amber-600' },
+  ];
+
+  return (
+    <div className="space-y-4">
+      {/* Header + Horizon Switcher */}
+      <div className="flex flex-col gap-2.5">
+        <div>
+          <h1 className="text-xl font-extrabold text-ink tracking-tight">{t('wellness.title')}</h1>
+          <p className="text-xs text-ink-muted">{t('wellness.subtitle')}</p>
+        </div>
+
+        <div className="grid grid-cols-3 gap-1.5 bg-surface border border-hairline rounded-2xl p-1">
+          {(['today', '7d', '30d'] as Horizon[]).map((h) => (
+            <button
+              key={h}
+              type="button"
+              onClick={() => setHorizon(h)}
+              className={`min-h-[44px] rounded-xl text-xs font-bold transition-colors ${
+                horizon === h ? 'bg-accent text-white shadow-sm' : 'text-ink-muted hover:text-ink'
+              }`}
+            >
+              {h === 'today'
+                ? t('wellness.horizonToday')
+                : h === '7d'
+                  ? t('wellness.horizon7d')
+                  : t('wellness.horizon30d')}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Coach Note Banner */}
+      <section className="rounded-3xl bg-tealsoft-bg border border-tealsoft-border p-4 space-y-1.5">
+        <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-tealsoft-text">
+          <Sparkles className="w-3.5 h-3.5 shrink-0" />
+          <span>{t('wellness.coachLabel')}</span>
+        </div>
+        <p className="text-sm font-medium text-tealsoft-text leading-relaxed">{coachMessage}</p>
+      </section>
+
+      {/* Fair Meter + Zero-Penalty Rest */}
+      <section className="rounded-3xl bg-surface border border-hairline p-4 shadow-sm space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <div className="text-xs font-bold text-ink-muted uppercase tracking-wide">
+              {t('wellness.fairMeterTitle')}
+            </div>
+            <div className="text-2xl font-extrabold text-ink tabular-nums">
+              {t('wellness.fairMeterPoints', { pts: weightedScore })}
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setEditingWeights((v) => !v)}
+              className="min-h-[44px] px-3 rounded-xl bg-canvas border border-hairline text-xs font-bold text-ink-muted flex items-center gap-1"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              {t('wellness.fairMeterEdit')}
+            </button>
+            <button
+              type="button"
+              onClick={onLogRest}
+              className="min-h-[44px] px-3 rounded-xl bg-sage-bg border border-sage-border text-sage-text text-xs font-bold flex items-center gap-1"
+            >
+              <Coffee className="w-3.5 h-3.5" />
+              {t('wellness.restBtn')}
+            </button>
+          </div>
+        </div>
+
+        <p className="text-[11px] text-ink-soft flex items-center gap-1.5">
+          <CheckCircle2 className="w-3.5 h-3.5 text-sage-text shrink-0" />
+          <span>{t('wellness.fairMeterZeroPenalty')}</span>
+        </p>
+
+        {editingWeights && (
+          <div className="pt-2 border-t border-hairline space-y-2.5">
+            {weightRows.map((row) => (
+              <div key={row.key} className="space-y-1">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-ink">{t(row.labelKey)}</span>
+                  <span className="font-bold text-ink-muted tabular-nums">{weights[row.key]}x</span>
+                </div>
+                <input
+                  type="range"
+                  min={1}
+                  max={5}
+                  step={1}
+                  value={weights[row.key]}
+                  onChange={(e) =>
+                    onUpdateWeights({ ...weights, [row.key]: Number(e.target.value) })
+                  }
+                  className={`w-full h-2 rounded-lg cursor-pointer ${row.color}`}
+                />
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* 2x2 Pastel Status Matrix */}
+      <section className="grid grid-cols-2 gap-2.5">
+        <div className="rounded-3xl bg-sage-bg border border-sage-border p-3.5 space-y-1">
+          <div className="text-[11px] font-bold uppercase tracking-wide text-sage-text">
+            {t('wellness.matrixPrioritizing')}
+          </div>
+          <div className="text-2xl font-extrabold text-sage-text tabular-nums">
+            {activeProjects.length}/{projectCap}
+          </div>
+          <div className="text-[11px] text-sage-text/85 leading-snug">
+            {t('wellness.matrixPrioritizingSub', { active: activeProjects.length, cap: projectCap })}
+          </div>
+        </div>
+
+        <div className="rounded-3xl bg-tealsoft-bg border border-tealsoft-border p-3.5 space-y-1">
+          <div className="text-[11px] font-bold uppercase tracking-wide text-tealsoft-text">
+            {t('wellness.matrixSimplified')}
+          </div>
+          <div className="text-2xl font-extrabold text-tealsoft-text tabular-nums">
+            {simplifiedProjects.length + parkedProjects.length}
+          </div>
+          <div className="text-[11px] text-tealsoft-text/85 leading-snug">
+            {t('wellness.matrixSimplifiedSub', {
+              count: simplifiedProjects.length,
+              parked: parkedProjects.length,
+            })}
+          </div>
+        </div>
+
+        <div className="rounded-3xl bg-amberwarm-bg border border-amberwarm-border p-3.5 space-y-1">
+          <div className="text-[11px] font-bold uppercase tracking-wide text-amberwarm-text">
+            {t('wellness.matrixLeaks')}
+          </div>
+          <div className="text-2xl font-extrabold text-amberwarm-text tabular-nums">
+            {highLeakTasks.length}
+          </div>
+          <div className="text-[11px] text-amberwarm-text/85 leading-snug">
+            {t('wellness.matrixLeaksSub', { count: highLeakTasks.length, burn: totalWeeklyBurn })}
+          </div>
+        </div>
+
+        <div className="rounded-3xl bg-indigosoft-bg border border-indigosoft-border p-3.5 space-y-1">
+          <div className="text-[11px] font-bold uppercase tracking-wide text-indigosoft-text">
+            {t('wellness.matrixFulfillment')}
+          </div>
+          <div className="text-2xl font-extrabold text-indigosoft-text tabular-nums">
+            {fulfillmentPts}
+          </div>
+          <div className="text-[11px] text-indigosoft-text/85 leading-snug">
+            {t('wellness.matrixFulfillmentSub', { pts: fulfillmentPts })}
+          </div>
+        </div>
+      </section>
+
+      {/* Active Energy Drain Card */}
+      <section className="rounded-3xl bg-surface border border-amberwarm-border shadow-sm p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-xs font-extrabold text-amberwarm-text">
+            <Flame className="w-4 h-4 shrink-0" />
+            <span>{t('wellness.drainTitle')}</span>
+          </div>
+          <span className="px-2 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-[10px] font-bold text-amberwarm-text">
+            {t('wellness.drainBadge')}
+          </span>
+        </div>
+
+        {topDrain ? (
+          <>
+            <div className="space-y-1">
+              <div className="text-sm font-extrabold text-ink leading-snug">
+                {getTaskTitle(topDrain, lang)}
+              </div>
+              <div className="text-xs font-semibold text-ink-muted tabular-nums">
+                {t('wellness.drainMeta', {
+                  burn: topDrain.burn_rate_eur_wk,
+                  days: topDrain.days_open,
+                  mins: topDrain.time_mins,
+                })}
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => onPlugDrain(topDrain)}
+                className="min-h-[46px] rounded-2xl bg-accent hover:bg-accent-hover text-white text-xs font-bold flex items-center justify-center gap-1.5"
+              >
+                <Zap className="w-4 h-4" />
+                {t('wellness.plug2m')}
+              </button>
+              <button
+                type="button"
+                onClick={() => onPlugDrain(topDrain)}
+                className="min-h-[46px] rounded-2xl bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-xs font-bold flex items-center justify-center gap-1.5"
+              >
+                <BatteryCharging className="w-4 h-4" />
+                {t('wellness.plug10m')}
+              </button>
+            </div>
+          </>
+        ) : (
+          <p className="text-xs text-ink-muted">{t('wellness.drainEmpty')}</p>
+        )}
+      </section>
+
+      {/* 30-Day Proof & Quality Visualizer */}
+      <section className="rounded-3xl bg-surface border border-hairline shadow-sm p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-extrabold text-ink">{t('wellness.proofTitle')}</h2>
+            <p className="text-[11px] text-ink-muted">{t('wellness.proofSubtitle')}</p>
+          </div>
+          <TrendingUp className="w-5 h-5 text-accent shrink-0" />
+        </div>
+
+        {weeklySeries.length === 0 ? (
+          <p className="text-xs text-ink-soft">{t('wellness.proofEmpty')}</p>
+        ) : (
+          <>
+            <div className="w-full overflow-hidden">
+              <svg viewBox="0 0 320 130" className="w-full h-[130px]" role="img" aria-label={t('wellness.proofTitle')}>
+                {weeklySeries.map(([label, val], idx) => {
+                  const slot = 300 / Math.max(weeklySeries.length, 1);
+                  const barW = Math.min(44, slot * 0.56);
+                  const x = 10 + idx * slot + (slot - barW) / 2;
+                  const h = Math.max(10, (Number(val) / maxWeekly) * 78);
+                  const y = 98 - h;
+                  return (
+                    <g key={String(label) + idx}>
+                      <rect x={x} y={y} width={barW} height={h} rx={8} fill="#BCE0E0" />
+                      <text
+                        x={x + barW / 2}
+                        y={y - 6}
+                        textAnchor="middle"
+                        className="fill-ink text-[10px] font-bold"
+                      >
+                        {String(val)}
+                      </text>
+                      <text
+                        x={x + barW / 2}
+                        y={116}
+                        textAnchor="middle"
+                        className="fill-ink-muted text-[10px] font-semibold"
+                      >
+                        {String(label)}
+                      </text>
+                    </g>
+                  );
+                })}
+                {/* Upward dashed trajectory line */}
+                {weeklySeries.length >= 2 && (
+                  <polyline
+                    fill="none"
+                    stroke="#1D6B62"
+                    strokeWidth="2.5"
+                    strokeDasharray="5 4"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    points={weeklySeries
+                      .map(([, val], idx) => {
+                        const slot = 300 / weeklySeries.length;
+                        const cx = 10 + idx * slot + slot / 2;
+                        const h = Math.max(10, (Number(val) / maxWeekly) * 78);
+                        return `${cx},${98 - h}`;
+                      })
+                      .join(' ')}
+                  />
+                )}
+              </svg>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {snapshot.wellnessLog.slice(-4).map((entry, idx) => {
+                const isDemoNote = /^sys_[1-4]$/.test(entry.task_id);
+                const noteText = isDemoNote
+                  ? t(`wellness.demoNotes.${entry.task_id}`)
+                  : entry.notes || entry.qual_tag;
+                return (
+                  <span
+                    key={`${entry.date}-${idx}`}
+                    className="px-2.5 py-1 rounded-full bg-canvas border border-hairline text-[10px] font-semibold text-ink-muted max-w-full truncate"
+                  >
+                    {entry.week_label}: {noteText}
+                  </span>
+                );
+              })}
+            </div>
+          </>
+        )}
+      </section>
+    </div>
+  );
+};

@@ -1,0 +1,103 @@
+import type { LocalPrefs, VaultCredentials } from '../types/gtd';
+
+const VAULT_KEY = 'kinetic_gtd_vault_v1';
+const CACHE_KEY = 'kinetic_gtd_cache_v1';
+const QUEUE_KEY = 'kinetic_gtd_queue_v1';
+const PREFS_KEY = 'kinetic_gtd_prefs_v1';
+
+export const DEFAULT_PREFS: LocalPrefs = {
+  activeLang: 'EN',
+  rawEnergyPct: 55,
+  morningMode: 'RECOVERY',
+  partnerBusyWeekend: false,
+  eveningBrakeEnabled: false,
+  fairMeterWeights: {
+    energyRefunded: 3,
+    strategicLeverage: 3,
+    peaceProtected: 3,
+    fulfillmentLived: 3,
+  },
+  installmentsPaid: [false, false, false],
+};
+
+export function getVaultCreds(): VaultCredentials | null {
+  try {
+    const raw = localStorage.getItem(VAULT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<VaultCredentials>;
+    if (
+      typeof parsed.appsScriptUrl === 'string' &&
+      parsed.appsScriptUrl.trim().startsWith('https://') &&
+      typeof parsed.syncToken === 'string' &&
+      parsed.syncToken.trim().length > 0
+    ) {
+      return {
+        appsScriptUrl: parsed.appsScriptUrl.trim(),
+        syncToken: parsed.syncToken.trim(),
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveVaultCreds(creds: VaultCredentials): void {
+  localStorage.setItem(
+    VAULT_KEY,
+    JSON.stringify({
+      appsScriptUrl: creds.appsScriptUrl.trim(),
+      syncToken: creds.syncToken.trim(),
+    }),
+  );
+}
+
+export function clearVaultDevice(): void {
+  localStorage.removeItem(VAULT_KEY);
+  localStorage.removeItem(CACHE_KEY);
+  localStorage.removeItem(QUEUE_KEY);
+  localStorage.removeItem(PREFS_KEY);
+}
+
+export function getStorageKeys() {
+  return { CACHE_KEY, QUEUE_KEY, PREFS_KEY };
+}
+
+export function loadLocalPrefs(): LocalPrefs {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    if (!raw) return DEFAULT_PREFS;
+    const parsed = JSON.parse(raw) as Partial<LocalPrefs>;
+    return {
+      ...DEFAULT_PREFS,
+      ...parsed,
+      fairMeterWeights: {
+        ...DEFAULT_PREFS.fairMeterWeights,
+        ...(parsed.fairMeterWeights || {}),
+      },
+      installmentsPaid:
+        Array.isArray(parsed.installmentsPaid) && parsed.installmentsPaid.length === 3
+          ? (parsed.installmentsPaid.map(Boolean) as [boolean, boolean, boolean])
+          : DEFAULT_PREFS.installmentsPaid,
+    };
+  } catch {
+    return DEFAULT_PREFS;
+  }
+}
+
+export function saveLocalPrefs(prefs: LocalPrefs): void {
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function maskEndpoint(url: string): string {
+  try {
+    const u = new URL(url);
+    return `${u.origin}/…/exec`;
+  } catch {
+    return '…/exec';
+  }
+}
