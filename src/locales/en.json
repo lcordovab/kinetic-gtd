@@ -139,7 +139,8 @@
       "sys_2": "Mapped recurring bills to autopilot",
       "sys_3": "Scheduled specialist check-in",
       "sys_4": "Held 3-Project Cap guilt-free"
-    }
+    },
+    "plugMins": "Plug {{mins}}m"
   },
   "execute": {
     "title": "Execute Now",

@@ -167,23 +167,32 @@ export const TaskCard: React.FC<TaskCardProps> = ({
       </h3>
 
       {/* Cost of Waiting / Unpaid Weight */}
-      {task.silent_decay_en && (
-        <div
-          className={`rounded-2xl p-3 border text-xs leading-relaxed flex items-start gap-2 ${
-            isHighDecay
-              ? 'bg-amberwarm-bg/70 border-amberwarm-border text-amberwarm-text'
-              : 'bg-canvas border-hairline text-ink-muted'
-          }`}
-        >
-          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-          <div className="min-w-0">
-            <span className="font-bold">
-              {isHighDecay ? t('terms.unpaidWeight') : t('terms.costOfWaiting')}:{' '}
-            </span>
-            <span>{task.silent_decay_en}</span>
+      {(() => {
+        const cleanedSilentDecay = (task.silent_decay_en || '')
+          .replace(
+            /^(unpaid weight|cost of waiting|peso sospeso|costo dell['’]attesa|pendiente que pesa|costo de esperar|pendência que pesa|custo de esperar)\s*:\s*/i,
+            '',
+          )
+          .trim();
+        if (!cleanedSilentDecay) return null;
+        return (
+          <div
+            className={`rounded-2xl p-3 border text-xs leading-relaxed flex items-start gap-2 ${
+              isHighDecay
+                ? 'bg-amberwarm-bg/70 border-amberwarm-border text-amberwarm-text'
+                : 'bg-canvas border-hairline text-ink-muted'
+            }`}
+          >
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+            <div className="min-w-0">
+              <span className="font-bold">
+                {isHighDecay ? t('terms.unpaidWeight') : t('terms.costOfWaiting')}:{' '}
+              </span>
+              <span>{cleanedSilentDecay}</span>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Long-Horizon Anchor */}
       {task.anchor_en && (

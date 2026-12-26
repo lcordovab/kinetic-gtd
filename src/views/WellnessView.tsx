@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  BatteryCharging,
   CheckCircle2,
   Coffee,
   Flame,
@@ -22,6 +21,15 @@ interface WellnessViewProps {
   onUpdateWeights: (w: FairMeterWeights) => void;
   onLogRest: () => void;
   onPlugDrain: (task: TaskItem) => void;
+}
+
+function getIsoWeekLabel(d: Date): string {
+  const tmp = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const day = tmp.getUTCDay() || 7;
+  tmp.setUTCDate(tmp.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(tmp.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil(((tmp.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  return `${tmp.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
 }
 
 function isHolidayToday(holidayDatesCsv: string): boolean {
@@ -59,14 +67,29 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
   const highLeakTasks = activeTasks.filter((tk) => tk.decay >= 4 || tk.burn_rate_eur_wk >= 25);
   const totalWeeklyBurn = highLeakTasks.reduce((sum, tk) => sum + tk.burn_rate_eur_wk, 0);
 
-  const topDrain = useMemo(() => {
-    if (activeTasks.length === 0) return null;
-    return [...activeTasks].sort((a, b) => {
-      const scoreA = a.decay * 18 + a.burn_rate_eur_wk + (a.time_mins <= 10 ? 20 : 0);
-      const scoreB = b.decay * 18 + b.burn_rate_eur_wk + (b.time_mins <= 10 ? 20 : 0);
-      return scoreB - scoreA;
-    })[0];
-  }, [activeTasks]);
+  const topDrains = useMemo(() => {
+    const candidates = activeTasks.filter((tk) => tk.energy !== 'E-High');
+    if (candidates.length === 0) return [];
+    const prefersLow = holidayActive || rawEnergyPct <= 35;
+    const isUnpaid = (tk: TaskItem) => /unpaid weight/i.test(tk.silent_decay_en);
+    const isPrimary = (tk: TaskItem) => tk.decay >= 4 || isUnpaid(tk);
+    const plugScore = (tk: TaskItem) =>
+      tk.burn_rate_eur_wk / Math.max(1, tk.time_mins || 5) +
+      (isUnpaid(tk) ? 3 : 0) +
+      (prefersLow && tk.energy === 'E-Low' ? 2 : 0);
+
+    return [...candidates]
+      .sort((a, b) => {
+        const tierDiff = Number(isPrimary(b)) - Number(isPrimary(a));
+        if (tierDiff !== 0) return tierDiff;
+        const scoreDiff = plugScore(b) - plugScore(a);
+        if (Math.abs(scoreDiff) > 0.0001) return scoreDiff;
+        if (b.decay !== a.decay) return b.decay - a.decay;
+        if (a.time_mins !== b.time_mins) return a.time_mins - b.time_mins;
+        return b.days_open - a.days_open;
+      })
+      .slice(0, 3);
+  }, [activeTasks, holidayActive, rawEnergyPct]);
 
   const filteredLog = useMemo(() => {
     if (horizon === '30d') return snapshot.wellnessLog;
@@ -101,14 +124,68 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
       .reduce((sum, w) => sum + w.impact_points, 0);
   }, [snapshot.wellnessLog]);
 
-  const weeklySeries = useMemo(() => {
-    const buckets = new Map<string, number>();
+  const { weeklySeries, normalizedLog } = useMemo(() => {
+    const now = new Date();
+    const nowMs = now.getTime();
+    const currentIsoWeek = getIsoWeekLabel(now);
+
+    let maxRelNum = 0;
+    let latestRelWeek: string | null = null;
+    let latestRelDateMs = -Infinity;
+
     for (const entry of snapshot.wellnessLog) {
-      const key = entry.week_label || 'W-NOW';
-      buckets.set(key, (buckets.get(key) ?? 0) + entry.impact_points);
+      const label = (entry.week_label || '').trim().toUpperCase();
+      const match = /^W(\d+)$/.exec(label);
+      if (match) {
+        const num = Number(match[1]);
+        if (num >= maxRelNum) {
+          maxRelNum = num;
+          latestRelWeek = `W${num}`;
+        }
+        const ts = Date.parse(entry.date);
+        if (!Number.isNaN(ts) && ts > latestRelDateMs) {
+          latestRelDateMs = ts;
+        }
+      }
     }
+
+    const normalized = snapshot.wellnessLog.map((entry) => {
+      const rawLabel = (entry.week_label || '').trim().toUpperCase();
+      let displayLabel = rawLabel;
+
+      if (latestRelWeek) {
+        if (/^W\d+$/.test(rawLabel)) {
+          displayLabel = rawLabel;
+        } else {
+          const ts = Date.parse(entry.date);
+          const isRecent = !Number.isNaN(ts) && (nowMs - ts <= 7 * 86400000 || ts >= latestRelDateMs);
+          if (
+            !rawLabel ||
+            rawLabel === 'W-NOW' ||
+            rawLabel === 'W-ACTUAL' ||
+            rawLabel === currentIsoWeek ||
+            (/^\d{4}-W\d{2}$/.test(rawLabel) && isRecent)
+          ) {
+            displayLabel = latestRelWeek;
+          }
+        }
+      } else if (!rawLabel || rawLabel === 'W-NOW' || rawLabel === 'W-ACTUAL') {
+        displayLabel = currentIsoWeek;
+      }
+
+      return { ...entry, displayLabel };
+    });
+
+    const buckets = new Map<string, number>();
+    for (const entry of normalized) {
+      buckets.set(entry.displayLabel, (buckets.get(entry.displayLabel) ?? 0) + entry.impact_points);
+    }
+
     const entries = Array.from(buckets.entries()).slice(-5);
-    return entries.length > 0 ? entries : [['W1', 0]];
+    return {
+      weeklySeries: entries.length > 0 ? entries : [['W1', 0] as [string, number]],
+      normalizedLog: normalized,
+    };
   }, [snapshot.wellnessLog]);
 
   const maxWeekly = Math.max(10, ...weeklySeries.map(([, v]) => Number(v)));
@@ -293,39 +370,37 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
           </span>
         </div>
 
-        {topDrain ? (
-          <>
-            <div className="space-y-1">
-              <div className="text-sm font-extrabold text-ink leading-snug">
-                {getTaskTitle(topDrain, lang)}
-              </div>
-              <div className="text-xs font-semibold text-ink-muted tabular-nums">
-                {t('wellness.drainMeta', {
-                  burn: topDrain.burn_rate_eur_wk,
-                  days: topDrain.days_open,
-                  mins: topDrain.time_mins,
-                })}
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => onPlugDrain(topDrain)}
-                className="min-h-[46px] rounded-2xl bg-accent hover:bg-accent-hover text-white text-xs font-bold flex items-center justify-center gap-1.5"
+        {topDrains.length > 0 ? (
+          <div className="space-y-2">
+            {topDrains.map((drain) => (
+              <div
+                key={drain.id}
+                className="rounded-2xl bg-canvas border border-hairline p-3 flex items-center justify-between gap-2.5"
               >
-                <Zap className="w-4 h-4" />
-                {t('wellness.plug2m')}
-              </button>
-              <button
-                type="button"
-                onClick={() => onPlugDrain(topDrain)}
-                className="min-h-[46px] rounded-2xl bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-xs font-bold flex items-center justify-center gap-1.5"
-              >
-                <BatteryCharging className="w-4 h-4" />
-                {t('wellness.plug10m')}
-              </button>
-            </div>
-          </>
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="text-xs font-extrabold text-ink leading-snug">
+                    {getTaskTitle(drain, lang)}
+                  </div>
+                  <div className="text-[11px] font-semibold text-ink-muted tabular-nums">
+                    @{drain.energy} ·{' '}
+                    {t('wellness.drainMeta', {
+                      burn: drain.burn_rate_eur_wk,
+                      days: drain.days_open,
+                      mins: drain.time_mins,
+                    })}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onPlugDrain(drain)}
+                  className="shrink-0 min-h-[44px] px-3 rounded-xl bg-accent hover:bg-accent-hover text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap"
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  {t('wellness.plugMins', { mins: drain.time_mins })}
+                </button>
+              </div>
+            ))}
+          </div>
         ) : (
           <p className="text-xs text-ink-muted">{t('wellness.drainEmpty')}</p>
         )}
@@ -398,7 +473,7 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
             </div>
 
             <div className="flex flex-wrap gap-1.5">
-              {snapshot.wellnessLog.slice(-4).map((entry, idx) => {
+              {normalizedLog.slice(-4).map((entry, idx) => {
                 const isDemoNote = /^sys_[1-4]$/.test(entry.task_id);
                 const noteText = isDemoNote
                   ? t(`wellness.demoNotes.${entry.task_id}`)
@@ -408,7 +483,7 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
                     key={`${entry.date}-${idx}`}
                     className="px-2.5 py-1 rounded-full bg-canvas border border-hairline text-[10px] font-semibold text-ink-muted max-w-full truncate"
                   >
-                    {entry.week_label}: {noteText}
+                    {entry.displayLabel}: {noteText}
                   </span>
                 );
               })}

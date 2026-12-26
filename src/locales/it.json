@@ -139,7 +139,8 @@
       "sys_2": "Spese ricorrenti messe in pilota automatico",
       "sys_3": "Prenotato controllo specialistico",
       "sys_4": "Rispettato limite di 3 progetti senza colpa"
-    }
+    },
+    "plugMins": "Chiudi {{mins}}m"
   },
   "execute": {
     "title": "Esegui Ora",

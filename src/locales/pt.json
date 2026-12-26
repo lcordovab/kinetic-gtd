@@ -139,7 +139,8 @@
       "sys_2": "Contas recorrentes no piloto automático",
       "sys_3": "Consulta especialista agendada",
       "sys_4": "Limite de 3 projetos mantido sem culpa"
-    }
+    },
+    "plugMins": "Fechar {{mins}}m"
   },
   "execute": {
     "title": "Executar Agora",

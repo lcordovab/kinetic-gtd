@@ -139,7 +139,8 @@
       "sys_2": "Pagos recurrentes en piloto automático",
       "sys_3": "Control de especialista agendado",
       "sys_4": "Tope de 3 proyectos mantenido sin culpa"
-    }
+    },
+    "plugMins": "Cerrar {{mins}}m"
   },
   "execute": {
     "title": "Ejecutar Ahora",
