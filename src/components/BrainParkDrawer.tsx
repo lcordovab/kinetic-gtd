@@ -204,12 +204,12 @@ export const BrainParkDrawer: React.FC<BrainParkDrawerProps> = ({
       <div className="w-full max-w-lg bg-surface border border-hairline rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col max-h-[88vh] overflow-hidden">
         {/* Drawer Header */}
         <div className="px-4 pt-4 pb-3 border-b border-hairline flex items-start justify-between gap-2 shrink-0">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text flex items-center justify-center shrink-0">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start gap-2">
+              <div className="w-8 h-8 rounded-xl bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text flex items-center justify-center shrink-0 mt-0.5">
                 <Inbox className="w-4 h-4" />
               </div>
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <h2 className="text-base font-extrabold text-ink leading-tight truncate">
                     {t('brainPark.drawerTitle')}
@@ -218,10 +218,12 @@ export const BrainParkDrawer: React.FC<BrainParkDrawerProps> = ({
                     {items.length}
                   </span>
                 </div>
-                <p className="text-[11px] text-ink-muted leading-snug mt-0.5">
-                  {items.length > 0
-                    ? t('brainPark.drawerSubtitle', { count: items.length })
-                    : t('brainPark.drawerSubtitleEmpty')}
+                <p className="text-[11px] text-ink-muted leading-snug mt-0.5 break-words">
+                  {items.length === 0
+                    ? t('brainPark.drawerSubtitleEmpty')
+                    : items.length === 1
+                      ? t('brainPark.drawerSubtitleSingle')
+                      : t('brainPark.drawerSubtitle', { count: items.length })}
                 </p>
               </div>
             </div>
@@ -237,23 +239,23 @@ export const BrainParkDrawer: React.FC<BrainParkDrawerProps> = ({
           </button>
         </div>
 
-        {/* Mind Sweep Bulk Action */}
+        {/* Copy All for Gemini Action */}
         {items.length > 0 && (
           <div className="px-4 py-2.5 bg-canvas/70 border-b border-hairline shrink-0">
             <button
               type="button"
               onClick={handleCopyAll}
-              className="w-full min-h-[44px] px-4 rounded-2xl bg-accent hover:bg-accent-hover text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors shadow-sm"
+              className="w-full min-h-[44px] px-3.5 py-2.5 rounded-2xl bg-accent hover:bg-accent-hover text-white text-xs font-bold leading-snug text-center flex items-center justify-center gap-2 transition-colors shadow-sm"
             >
               {copiedKey === 'all' ? (
                 <>
                   <Check className="w-4 h-4 shrink-0" />
-                  <span>{t('brainPark.copiedAllMindSweep')}</span>
+                  <span className="min-w-0 break-words">{t('brainPark.copiedAllMindSweep')}</span>
                 </>
               ) : (
                 <>
                   <ClipboardList className="w-4 h-4 shrink-0" />
-                  <span>{t('brainPark.copyAllMindSweep')}</span>
+                  <span className="min-w-0 break-words">{t('brainPark.copyAllMindSweep')}</span>
                 </>
               )}
             </button>
