@@ -1,6 +1,7 @@
 import type {
   AutopilotItem,
   BrainParkItem,
+  BrainParkStatus,
   ConfigRadarItem,
   EnergyLevel,
   GmailReplyItem,
@@ -58,6 +59,60 @@ export function normalizeProjectStatus(val: unknown): ProjectStatus {
   const s = String(val ?? '').trim().toUpperCase();
   if (s === 'PARKED' || s === 'COMPLETED' || s === 'SIMPLIFIED') return s;
   return 'ACTIVE';
+}
+
+/**
+ * Treat PARKED, UNPROCESSED, and empty/missing status values identically as active
+ * parked items. Only hide rows explicitly marked PROCESSED or DISCARD.
+ */
+export function normalizeBrainParkStatus(val: unknown): BrainParkStatus {
+  const s = String(val ?? '').trim().toUpperCase();
+  if (s === 'PROCESSED') return 'PROCESSED';
+  if (s === 'DISCARD') return 'DISCARD';
+  return 'PARKED';
+}
+
+export function isBrainParkActive(item: Pick<BrainParkItem, 'status' | 'raw_text'>): boolean {
+  if (!String(item.raw_text ?? '').trim()) return false;
+  const status = normalizeBrainParkStatus(item.status);
+  return status !== 'PROCESSED' && status !== 'DISCARD';
+}
+
+export function parseBrainParkTimestamp(ts: string): number {
+  const cleaned = String(ts ?? '').trim();
+  if (!cleaned) return 0;
+  const parsed = Date.parse(cleaned);
+  if (!Number.isNaN(parsed)) return parsed;
+  const isoLike = Date.parse(cleaned.replace(' ', 'T'));
+  return Number.isNaN(isoLike) ? 0 : isoLike;
+}
+
+export function sortBrainParkNewestFirst(items: BrainParkItem[]): BrainParkItem[] {
+  return items
+    .map((item, idx) => ({ item, idx, ms: parseBrainParkTimestamp(item.timestamp) }))
+    .sort((a, b) => {
+      if (b.ms !== a.ms) return b.ms - a.ms;
+      return a.idx - b.idx;
+    })
+    .map((x) => x.item);
+}
+
+export function normalizeBrainParkList(rows: unknown): BrainParkItem[] {
+  if (!Array.isArray(rows)) return [];
+  const normalized: BrainParkItem[] = rows
+    .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === 'object'))
+    .filter((r) => String(r.raw_text ?? '').trim() !== '')
+    .map((r) => ({
+      timestamp: String(r.timestamp ?? ''),
+      raw_text: String(r.raw_text ?? '').trim(),
+      lang_detected: normalizeLang(r.lang_detected),
+      status: normalizeBrainParkStatus(r.status),
+    }));
+  return sortBrainParkNewestFirst(normalized);
+}
+
+export function getActiveBrainParkItems(items: BrainParkItem[]): BrainParkItem[] {
+  return sortBrainParkNewestFirst(items.filter(isBrainParkActive));
 }
 
 export function parseKitJson(raw: unknown): { fields: KitField[]; shape: KitShape } {
@@ -198,14 +253,7 @@ function normalizeSnapshot(raw: Record<string, unknown>): KineticSnapshot {
       status: String(r.status ?? 'WATCHING').toUpperCase(),
     }));
 
-  const brainPark: BrainParkItem[] = (tabs.Brain_Park ?? [])
-    .filter((r) => r && String(r.raw_text ?? '').trim() !== '')
-    .map((r) => ({
-      timestamp: String(r.timestamp ?? ''),
-      raw_text: String(r.raw_text ?? ''),
-      lang_detected: normalizeLang(r.lang_detected),
-      status: String(r.status ?? 'UNPROCESSED').toUpperCase(),
-    }));
+  const brainPark: BrainParkItem[] = normalizeBrainParkList(tabs.Brain_Park);
 
   const configRadar: ConfigRadarItem[] = (tabs.Config_Radar ?? [])
     .filter((r) => r && String(r.key ?? '').trim() !== '')
@@ -273,7 +321,12 @@ export function loadSnapshotCache(): KineticSnapshot | null {
     const { CACHE_KEY } = getStorageKeys();
     const raw = localStorage.getItem(CACHE_KEY);
     if (!raw) return null;
-    return JSON.parse(raw) as KineticSnapshot;
+    const parsed = JSON.parse(raw) as KineticSnapshot;
+    if (!parsed || typeof parsed !== 'object') return null;
+    return {
+      ...parsed,
+      brainPark: normalizeBrainParkList(parsed.brainPark),
+    };
   } catch {
     return null;
   }

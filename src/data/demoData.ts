@@ -392,8 +392,8 @@ export function createDemoSnapshot(): KineticSnapshot {
       { id: 'demo_pw_4', item: 'Commemorative Jewelry Gift', target_condition: 'After sizing confirmation', notes: 'Milestone gift idea', status: 'WAITING_SIZE' },
     ],
     brainPark: [
-      { timestamp: plusDays(-1), raw_text: 'Practice acoustic chords once wrists feel rested', lang_detected: 'EN', status: 'PARKED' },
       { timestamp: plusDays(0), raw_text: 'Look up acoustic live concerts for next spring', lang_detected: 'EN', status: 'PARKED' },
+      { timestamp: plusDays(-1), raw_text: 'Practice acoustic chords once wrists feel rested', lang_detected: 'EN', status: 'PARKED' },
     ],
     configRadar: [
       { key: 'active_lang', value: 'EN', description: 'Active UI language' },

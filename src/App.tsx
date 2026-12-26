@@ -26,17 +26,20 @@ import {
 import {
   fetchLiveSnapshot,
   flushQueue,
+  getActiveBrainParkItems,
   loadQueue,
   loadSnapshotCache,
   postMutation,
   saveQueue,
   saveSnapshotCache,
   serializeKitJson,
+  sortBrainParkNewestFirst,
 } from './lib/sheetsApi';
 import { createDemoSnapshot } from './data/demoData';
 import { UnlockVault } from './components/UnlockVault';
 import { Header } from './components/Header';
 import { BrainParkBar } from './components/BrainParkBar';
+import { BrainParkDrawer } from './components/BrainParkDrawer';
 import { BottomNav } from './components/BottomNav';
 import { SettingsModal } from './components/SettingsModal';
 import { WellnessView } from './views/WellnessView';
@@ -71,6 +74,7 @@ const CockpitShell: React.FC<{
   const [queuedCount, setQueuedCount] = useState<number>(() => loadQueue().length);
   const [activeTab, setActiveTab] = useState<TabId>('wellness');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [brainParkOpen, setBrainParkOpen] = useState(false);
   const [pinnedTaskId, setPinnedTaskId] = useState<string | null>(null);
   const [openKitTaskId, setOpenKitTaskId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -178,6 +182,7 @@ const CockpitShell: React.FC<{
     setQueuedCount(0);
     setPinnedTaskId(null);
     setOpenKitTaskId(null);
+    setBrainParkOpen(false);
     setActiveTab('wellness');
   };
 
@@ -215,15 +220,17 @@ const CockpitShell: React.FC<{
   );
 
   const handleBrainPark = (rawText: string, detectedLang: Lang) => {
+    const cleaned = rawText.trim();
+    if (!cleaned) return;
     const ts = new Date().toISOString();
     commitSnapshot((prev) => ({
       ...prev,
-      brainPark: [
-        { timestamp: ts, raw_text: rawText, lang_detected: detectedLang, status: 'UNPROCESSED' },
+      brainPark: sortBrainParkNewestFirst([
+        { timestamp: ts, raw_text: cleaned, lang_detected: detectedLang, status: 'PARKED' },
         ...prev.brainPark,
-      ],
+      ]),
     }));
-    void mutate('ADD_BRAIN_PARK', { raw_text: rawText, lang_detected: detectedLang });
+    void mutate('ADD_BRAIN_PARK', { raw_text: cleaned, lang_detected: detectedLang });
   };
 
   const handleCompleteTask = (task: TaskItem) => {
@@ -305,6 +312,7 @@ const CockpitShell: React.FC<{
   }
 
   const activeSnap = snapshot ?? createEmptySnapshot();
+  const activeBrainParkItems = getActiveBrainParkItems(activeSnap.brainPark);
 
   return (
     <div className="min-h-screen bg-canvas text-ink flex flex-col">
@@ -332,7 +340,12 @@ const CockpitShell: React.FC<{
             </div>
           </div>
         )}
-        <BrainParkBar onCapture={handleBrainPark} onToast={showToast} />
+        <BrainParkBar
+          parkedCount={activeBrainParkItems.length}
+          onCapture={handleBrainPark}
+          onOpenDrawer={() => setBrainParkOpen(true)}
+          onToast={showToast}
+        />
       </div>
 
       {/* Main Content */}
@@ -427,6 +440,14 @@ const CockpitShell: React.FC<{
           </div>
         </div>
       )}
+
+      {/* Brain Park Drawer */}
+      <BrainParkDrawer
+        open={brainParkOpen}
+        items={activeBrainParkItems}
+        onClose={() => setBrainParkOpen(false)}
+        onToast={showToast}
+      />
 
       {/* Settings Modal */}
       <SettingsModal

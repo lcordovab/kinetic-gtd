@@ -72,11 +72,13 @@ export interface PriceWatchItem {
   status: string;
 }
 
+export type BrainParkStatus = 'PARKED' | 'PROCESSED' | 'DISCARD';
+
 export interface BrainParkItem {
   timestamp: string;
   raw_text: string;
   lang_detected: Lang;
-  status: string;
+  status: BrainParkStatus | string;
 }
 
 export interface ConfigRadarItem {

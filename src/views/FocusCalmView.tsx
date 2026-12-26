@@ -16,6 +16,7 @@ import {
 import type { KineticSnapshot, LocalPrefs } from '../types/gtd';
 import { useI18n } from '../lib/i18n';
 import { copyText } from '../lib/clipboard';
+import { getActiveBrainParkItems } from '../lib/sheetsApi';
 
 interface FocusCalmViewProps {
   snapshot: KineticSnapshot;
@@ -123,9 +124,7 @@ export const FocusCalmView: React.FC<FocusCalmViewProps> = ({
     if (ok) onToast(t('common.copied'));
   };
 
-  const parkedIdeas = snapshot.brainPark.filter(
-    (b) => b.status === 'PARKED' || b.status === 'UNPROCESSED',
-  );
+  const parkedIdeas = getActiveBrainParkItems(snapshot.brainPark);
 
   return (
     <div className="space-y-4">
