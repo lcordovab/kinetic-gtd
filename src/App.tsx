@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Moon } from 'lucide-react';
 import type {
   AutopilotItem,
@@ -14,6 +14,8 @@ import type {
   TabId,
   TaskItem,
   VaultCredentials,
+  WaitingForItem,
+  WaitingMetadata,
 } from './types/gtd';
 import { I18nProvider, useI18n } from './lib/i18n';
 import {
@@ -24,9 +26,13 @@ import {
   saveVaultCreds,
 } from './lib/vault';
 import {
+  FOLLOWUP_WINDOW_MS,
+  extractTaskWaitingMetadata,
   fetchLiveSnapshot,
   flushQueue,
   getActiveBrainParkItems,
+  getActiveWaitingItems,
+  getWaitingDisplaySubject,
   loadQueue,
   loadSnapshotCache,
   postMutation,
@@ -40,6 +46,7 @@ import { UnlockVault } from './components/UnlockVault';
 import { Header } from './components/Header';
 import { BrainParkBar } from './components/BrainParkBar';
 import { BrainParkDrawer } from './components/BrainParkDrawer';
+import { WaitingForDrawer } from './components/WaitingForDrawer';
 import { BottomNav } from './components/BottomNav';
 import { SettingsModal } from './components/SettingsModal';
 import { WellnessView } from './views/WellnessView';
@@ -75,10 +82,17 @@ const CockpitShell: React.FC<{
   const [activeTab, setActiveTab] = useState<TabId>('wellness');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [brainParkOpen, setBrainParkOpen] = useState(false);
+  const [waitingOpen, setWaitingOpen] = useState(false);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [pinnedTaskId, setPinnedTaskId] = useState<string | null>(null);
   const [openKitTaskId, setOpenKitTaskId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -183,6 +197,7 @@ const CockpitShell: React.FC<{
     setPinnedTaskId(null);
     setOpenKitTaskId(null);
     setBrainParkOpen(false);
+    setWaitingOpen(false);
     setActiveTab('wellness');
   };
 
@@ -248,16 +263,170 @@ const CockpitShell: React.FC<{
   };
 
   const handleWaitTask = (task: TaskItem) => {
+    const now = Date.now();
+    const nowIso = new Date(now).toISOString();
+    const dueIso = new Date(now + FOLLOWUP_WINDOW_MS).toISOString();
+    const nextNudge = task.nudge_count ?? 0;
+    const nextLang = task.recipient_lang ?? task.kit_lang;
+    const waitingMeta: WaitingMetadata = {
+      sent_at: nowIso,
+      followup_due_at: dueIso,
+      nudge_count: nextNudge,
+      ...(task.thread_ref ? { thread_ref: task.thread_ref } : {}),
+      ...(nextLang ? { recipient_lang: nextLang } : {}),
+      ...(task.recipient ? { recipient: task.recipient } : {}),
+    };
+
     commitSnapshot((prev) => ({
       ...prev,
-      tasks: prev.tasks.map((tk) => (tk.id === task.id ? { ...tk, status: 'WAIT' } : tk)),
+      tasks: prev.tasks.map((tk) =>
+        tk.id === task.id
+          ? {
+              ...tk,
+              status: 'WAIT',
+              updated_at: nowIso,
+              sent_at: nowIso,
+              followup_due_at: dueIso,
+              nudge_count: nextNudge,
+              recipient_lang: nextLang,
+            }
+          : tk,
+      ),
     }));
+    setNowMs(now);
     if (pinnedTaskId === task.id) setPinnedTaskId(null);
-    void mutate('MOVE_TO_WAIT', { task_id: task.id });
+    void (async () => {
+      await mutate('MOVE_TO_WAIT', {
+        task_id: task.id,
+        sent_at: nowIso,
+        followup_due_at: dueIso,
+        nudge_count: nextNudge,
+        recipient_lang: nextLang,
+      });
+      await mutate('UPDATE_KIT', {
+        task_id: task.id,
+        kit_json: serializeKitJson(task.kit_fields, task.kit_shape, waitingMeta),
+      });
+    })();
     showToast(t('execute.waitedToast'));
   };
 
+  const handleNudgeWaiting = (item: WaitingForItem) => {
+    const now = Date.now();
+    const nowIso = new Date(now).toISOString();
+    const nextDueIso = new Date(now + FOLLOWUP_WINDOW_MS).toISOString();
+    const nextNudge = item.nudge_count + 1;
+    const preservedSent = item.sent_at || nowIso;
+    const linkedTaskId = item.task_id ?? (item.source === 'Tasks' ? item.id : undefined);
+    const linkedTask = linkedTaskId
+      ? (snapshot?.tasks ?? []).find((tk) => tk.id === linkedTaskId)
+      : undefined;
+
+    commitSnapshot((prev) => ({
+      ...prev,
+      waitingFor: prev.waitingFor.map((w) =>
+        w.id === item.id
+          ? {
+              ...w,
+              sent_at: preservedSent,
+              followup_due_at: nextDueIso,
+              nudge_count: nextNudge,
+            }
+          : w,
+      ),
+      tasks: linkedTaskId
+        ? prev.tasks.map((tk) =>
+            tk.id === linkedTaskId
+              ? {
+                  ...tk,
+                  sent_at: preservedSent,
+                  followup_due_at: nextDueIso,
+                  nudge_count: nextNudge,
+                  updated_at: nowIso,
+                }
+              : tk,
+          )
+        : prev.tasks,
+    }));
+    setNowMs(now);
+
+    if (item.source === 'Tasks' && linkedTask) {
+      const nextMeta: WaitingMetadata = {
+        ...extractTaskWaitingMetadata(linkedTask),
+        sent_at: preservedSent,
+        followup_due_at: nextDueIso,
+        nudge_count: nextNudge,
+        ...(item.thread_ref ? { thread_ref: item.thread_ref } : {}),
+        ...(item.recipient_lang ? { recipient_lang: item.recipient_lang } : {}),
+        ...(item.recipient ? { recipient: item.recipient } : {}),
+      };
+      void mutate('UPDATE_KIT', {
+        task_id: linkedTask.id,
+        kit_json: serializeKitJson(linkedTask.kit_fields, linkedTask.kit_shape, nextMeta),
+        sent_at: preservedSent,
+        followup_due_at: nextDueIso,
+        nudge_count: nextNudge,
+      });
+    } else {
+      void mutate('NUDGE_WAITING', {
+        id: item.id,
+        task_id: item.task_id ?? '',
+        sent_at: preservedSent,
+        followup_due_at: nextDueIso,
+        nudge_count: nextNudge,
+        updated_at: nowIso,
+      });
+    }
+
+    showToast(t('waiting.nudgedToast', { count: nextNudge }));
+  };
+
+  const handleResolveWaiting = (item: WaitingForItem) => {
+    const nowIso = new Date().toISOString();
+    const linkedTaskId = item.task_id ?? (item.source === 'Tasks' ? item.id : undefined);
+    const subjectNote = getWaitingDisplaySubject(item, lang);
+    const logNote = item.recipient ? `${item.recipient}: ${subjectNote}` : subjectNote;
+
+    commitSnapshot((prev) => ({
+      ...prev,
+      waitingFor: prev.waitingFor.map((w) =>
+        w.id === item.id ? { ...w, status: 'RESOLVED' } : w,
+      ),
+      tasks: linkedTaskId
+        ? prev.tasks.map((tk) =>
+            tk.id === linkedTaskId ? { ...tk, status: 'DONE', updated_at: nowIso } : tk,
+          )
+        : prev.tasks,
+    }));
+
+    if (item.source === 'Tasks' && linkedTaskId) {
+      void mutate('COMPLETE_TASK', { task_id: linkedTaskId });
+    } else {
+      void (async () => {
+        await mutate('RESOLVE_WAITING', {
+          id: item.id,
+          task_id: item.task_id ?? '',
+          status: 'RESOLVED',
+          resolved_at: nowIso,
+        });
+        if (linkedTaskId) {
+          await mutate('COMPLETE_TASK', { task_id: linkedTaskId });
+        }
+      })();
+    }
+
+    handleLogWellness(
+      'COMPLETION',
+      item.qual_tag || 'Peace Protected',
+      2,
+      logNote,
+      linkedTaskId || item.id,
+    );
+    showToast(t('waiting.resolvedToast'));
+  };
+
   const handleUpdateKit = (task: TaskItem, fields: KitField[]) => {
+    const waitingMeta = extractTaskWaitingMetadata(task);
     commitSnapshot((prev) => ({
       ...prev,
       tasks: prev.tasks.map((tk) =>
@@ -266,7 +435,7 @@ const CockpitShell: React.FC<{
     }));
     void mutate('UPDATE_KIT', {
       task_id: task.id,
-      kit_json: serializeKitJson(fields, task.kit_shape),
+      kit_json: serializeKitJson(fields, task.kit_shape, waitingMeta),
     });
   };
 
@@ -306,13 +475,20 @@ const CockpitShell: React.FC<{
     void mutate('UPDATE_AUTOPILOT', { id: item.id, status_value: nextStatus });
   };
 
+  const activeSnap = snapshot ?? createEmptySnapshot();
+  const activeBrainParkItems = useMemo(
+    () => getActiveBrainParkItems(activeSnap.brainPark),
+    [activeSnap.brainPark],
+  );
+  const activeWaiting = useMemo(
+    () => getActiveWaitingItems(activeSnap, nowMs),
+    [activeSnap, nowMs],
+  );
+
   // Show Unlock Vault when neither live credentials nor demo mode are active
   if (!creds && !demoMode) {
     return <UnlockVault onUnlock={handleUnlock} onDemo={handleStartDemo} />;
   }
-
-  const activeSnap = snapshot ?? createEmptySnapshot();
-  const activeBrainParkItems = getActiveBrainParkItems(activeSnap.brainPark);
 
   return (
     <div className="min-h-screen bg-canvas text-ink flex flex-col">
@@ -342,8 +518,11 @@ const CockpitShell: React.FC<{
         )}
         <BrainParkBar
           parkedCount={activeBrainParkItems.length}
+          waitCount={activeWaiting.all.length}
+          waitDueCount={activeWaiting.dueNow.length}
           onCapture={handleBrainPark}
           onOpenDrawer={() => setBrainParkOpen(true)}
+          onOpenWaiting={() => setWaitingOpen(true)}
           onToast={showToast}
         />
       </div>
@@ -376,11 +555,14 @@ const CockpitShell: React.FC<{
             prefs={prefs}
             pinnedTaskId={pinnedTaskId}
             openKitTaskId={openKitTaskId}
+            waitCount={activeWaiting.all.length}
+            waitDueCount={activeWaiting.dueNow.length}
             onUpdatePrefs={onUpdatePrefs}
             onPinTask={setPinnedTaskId}
             onCompleteTask={handleCompleteTask}
             onWaitTask={handleWaitTask}
             onUpdateKit={handleUpdateKit}
+            onOpenWaiting={() => setWaitingOpen(true)}
             onToast={showToast}
           />
         )}
@@ -449,6 +631,17 @@ const CockpitShell: React.FC<{
         onToast={showToast}
       />
 
+      {/* Waiting For 72h Drawer */}
+      <WaitingForDrawer
+        open={waitingOpen}
+        dueNow={activeWaiting.dueNow}
+        waitingSoon={activeWaiting.waitingSoon}
+        onClose={() => setWaitingOpen(false)}
+        onNudge={handleNudgeWaiting}
+        onGotReply={handleResolveWaiting}
+        onToast={showToast}
+      />
+
       {/* Settings Modal */}
       <SettingsModal
         open={settingsOpen}
@@ -484,6 +677,7 @@ function createEmptySnapshot(): KineticSnapshot {
   return {
     timestamp: new Date().toISOString(),
     tasks: [],
+    waitingFor: [],
     projects: [],
     autopilot: [],
     wellnessLog: [],

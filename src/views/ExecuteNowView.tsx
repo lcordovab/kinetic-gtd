@@ -3,7 +3,9 @@ import {
   Battery,
   Calendar,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
+  Clock,
   Eye,
   Heart,
   Mail,
@@ -23,11 +25,14 @@ interface ExecuteNowViewProps {
   prefs: LocalPrefs;
   pinnedTaskId: string | null;
   openKitTaskId: string | null;
+  waitCount: number;
+  waitDueCount: number;
   onUpdatePrefs: (patch: Partial<LocalPrefs>) => void;
   onPinTask: (taskId: string | null) => void;
   onCompleteTask: (task: TaskItem) => void;
   onWaitTask: (task: TaskItem) => void;
   onUpdateKit: (task: TaskItem, fields: KitField[]) => void;
+  onOpenWaiting: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -72,18 +77,20 @@ export const ExecuteNowView: React.FC<ExecuteNowViewProps> = ({
   prefs,
   pinnedTaskId,
   openKitTaskId,
+  waitCount,
+  waitDueCount,
   onUpdatePrefs,
   onPinTask,
   onCompleteTask,
   onWaitTask,
   onUpdateKit,
+  onOpenWaiting,
   onToast,
 }) => {
   const { lang, t } = useI18n();
   const [now, setNow] = useState(() => new Date());
   const [radarOpen, setRadarOpen] = useState(false);
   const [shieldedOpen, setShieldedOpen] = useState(false);
-  const [waitOpen, setWaitOpen] = useState(false);
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 30000);
@@ -127,10 +134,6 @@ export const ExecuteNowView: React.FC<ExecuteNowViewProps> = ({
 
   const activeTasks = useMemo(
     () => snapshot.tasks.filter((tk) => tk.status === 'ACTIVE'),
-    [snapshot.tasks],
-  );
-  const waitingTasks = useMemo(
-    () => snapshot.tasks.filter((tk) => tk.status === 'WAIT'),
     [snapshot.tasks],
   );
 
@@ -449,29 +452,33 @@ export const ExecuteNowView: React.FC<ExecuteNowViewProps> = ({
         )}
       </section>
 
-      {/* Waiting On list */}
-      {waitingTasks.length > 0 && (
-        <section className="rounded-3xl bg-surface border border-hairline shadow-sm overflow-hidden">
+      {/* Waiting For 72h Tracker trigger */}
+      {waitCount > 0 && (
+        <section
+          className={`rounded-3xl bg-surface border shadow-sm overflow-hidden ${
+            waitDueCount > 0 ? 'border-amberwarm-border' : 'border-hairline'
+          }`}
+        >
           <button
             type="button"
-            onClick={() => setWaitOpen((o) => !o)}
-            className="w-full min-h-[48px] px-4 py-3 flex items-center justify-between text-xs font-bold text-ink-muted"
+            onClick={onOpenWaiting}
+            className="w-full min-h-[52px] px-4 py-3 flex items-center justify-between gap-2 text-xs font-bold text-ink"
           >
-            <span>{t('execute.waitSection', { count: waitingTasks.length })}</span>
-            {waitOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            <span className="flex items-center gap-2 min-w-0">
+              <Clock
+                className={`w-4 h-4 shrink-0 ${
+                  waitDueCount > 0 ? 'text-amberwarm-text' : 'text-accent'
+                }`}
+              />
+              <span className="truncate">{t('execute.waitSection', { count: waitCount })}</span>
+              {waitDueCount > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-[10px] font-extrabold whitespace-nowrap tabular-nums shrink-0">
+                  {t('waiting.dueBadge', { count: waitDueCount })}
+                </span>
+              )}
+            </span>
+            <ChevronRight className="w-4 h-4 text-ink-soft shrink-0" />
           </button>
-          {waitOpen && (
-            <div className="px-4 pb-4 space-y-2 border-t border-hairline pt-3">
-              {waitingTasks.map((tk) => (
-                <div key={tk.id} className="rounded-2xl bg-canvas border border-hairline p-3">
-                  <div className="text-xs font-bold text-ink">{getTaskTitle(tk, lang)}</div>
-                  <div className="text-[11px] text-ink-soft mt-0.5">
-                    {t('common.daysShort', { days: tk.days_open })} · {tk.silent_decay_en}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
         </section>
       )}
     </div>

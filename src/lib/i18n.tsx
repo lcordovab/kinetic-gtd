@@ -29,6 +29,15 @@ function interpolate(str: string, vars?: Record<string, string | number>): strin
   );
 }
 
+export function translateForLang(
+  targetLang: Lang,
+  key: string,
+  vars?: Record<string, string | number>,
+): string {
+  const value = lookup(DICTS[targetLang], key) ?? lookup(DICTS.EN, key) ?? key;
+  return interpolate(value, vars);
+}
+
 interface I18nContextValue {
   lang: Lang;
   setLang: (lang: Lang) => void;
@@ -43,10 +52,7 @@ export const I18nProvider: React.FC<{
   children: React.ReactNode;
 }> = ({ lang, setLang, children }) => {
   const t = useCallback(
-    (key: string, vars?: Record<string, string | number>) => {
-      const value = lookup(DICTS[lang], key) ?? lookup(DICTS.EN, key) ?? key;
-      return interpolate(value, vars);
-    },
+    (key: string, vars?: Record<string, string | number>) => translateForLang(lang, key, vars),
     [lang],
   );
 

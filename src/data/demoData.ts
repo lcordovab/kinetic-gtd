@@ -10,6 +10,10 @@ export function createDemoSnapshot(): KineticSnapshot {
     const d = new Date(today.getTime() + n * 86400000);
     return d.toISOString();
   };
+  const plusHours = (h: number) => {
+    const d = new Date(today.getTime() + h * 3600000);
+    return d.toISOString();
+  };
   const dateOnly = (n: number) => plusDays(n).split('T')[0];
 
   return {
@@ -231,22 +235,60 @@ export function createDemoSnapshot(): KineticSnapshot {
         context: '#EMAIL',
         time_mins: 5,
         burn_rate_eur_wk: 15,
-        days_open: 7,
-        project_code: 'NONE',
+        days_open: 4,
+        project_code: 'PRJ-HomeAdmin',
         title_en: '[WAIT] Confirm advisor document reply',
         title_it: '[WAIT] Conferma risposta documenti consulente',
         title_es: '[WAIT] Confirmar respuesta documentos asesor',
         title_pt: '[WAIT] Confirmar resposta documentos consultor',
-        silent_decay_en: 'Parked safely until next scheduled check date.',
+        silent_decay_en: 'Sent summary PDF; waiting for confirmation and next steps.',
         anchor_en: 'Closed admin loops',
         kit_lang: 'EN',
         kit_fields: [
-          { label: 'Check Date', val: dateOnly(4) },
-          { label: 'Status', val: 'Follow-up sent; waiting quietly.' },
+          { label: 'Recipient', val: 'Northstar Advisory Desk' },
+          { label: 'Status', val: 'Summary sent; awaiting 72h confirmation.' },
         ],
         kit_shape: 'flat',
         qual_tag: 'Peace Protected',
-        updated_at: dateOnly(0),
+        updated_at: plusHours(-96),
+        sent_at: plusHours(-96),
+        followup_due_at: plusHours(-24),
+        nudge_count: 0,
+        thread_ref: 'demo-thread-advisor-01',
+        recipient_lang: 'EN',
+        recipient: 'Northstar Advisory Desk',
+      },
+    ],
+    waitingFor: [
+      {
+        id: 'demo_wf_01',
+        source: 'Waiting_For',
+        status: 'WAITING',
+        recipient: 'Studio Tecnico Verde',
+        subject: 'Conferma misure e preventivo manutenzione',
+        context: '#EMAIL · PRJ-HomeAdmin',
+        sent_at: plusHours(-86),
+        followup_due_at: plusHours(-14),
+        nudge_count: 1,
+        thread_ref: 'demo-thread-studio-02',
+        recipient_lang: 'IT',
+        qual_tag: 'Peace Protected',
+        notes: 'Awaiting written confirmation of measurements before booking visit.',
+      },
+      {
+        id: 'demo_wf_02',
+        source: 'Waiting_For',
+        status: 'WAITING',
+        recipient: 'Clara Mendez (Design Ops)',
+        subject: 'Feedback sobre borrador de taller Q2',
+        context: '#EMAIL · PRJ-Career',
+        sent_at: plusHours(-22),
+        followup_due_at: plusHours(50),
+        nudge_count: 0,
+        thread_ref: 'demo-thread-workshop-03',
+        recipient_lang: 'ES',
+        qual_tag: 'Strategic Leverage',
+        notes: 'Shared outline slides; expecting comments within 72h.',
       },
     ],
     projects: [

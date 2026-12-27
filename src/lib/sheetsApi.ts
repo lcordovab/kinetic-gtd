@@ -10,6 +10,7 @@ import type {
   KitShape,
   Lang,
   MilestoneItem,
+  NormalizedWaitingEntry,
   PriceWatchItem,
   ProjectItem,
   ProjectStatus,
@@ -19,6 +20,10 @@ import type {
   TaskItem,
   TaskStatus,
   VaultCredentials,
+  WaitingForItem,
+  WaitingMetadata,
+  WaitingStatus,
+  WaitingTiming,
   WellnessLogItem,
 } from '../types/gtd';
 import { getStorageKeys } from './vault';
@@ -43,10 +48,19 @@ export function normalizeDecay(val: unknown): number {
   return 2;
 }
 
+export const FOLLOWUP_WINDOW_HOURS = 72;
+export const FOLLOWUP_WINDOW_MS = FOLLOWUP_WINDOW_HOURS * 3_600_000;
+
 export function normalizeLang(val: unknown): Lang {
   const s = String(val ?? '').trim().toUpperCase();
   if (s === 'IT' || s === 'ES' || s === 'PT' || s === 'EN') return s;
   return 'EN';
+}
+
+export function normalizeOptionalLang(val: unknown): Lang | undefined {
+  const s = String(val ?? '').trim().toUpperCase();
+  if (s === 'IT' || s === 'ES' || s === 'PT' || s === 'EN') return s;
+  return undefined;
 }
 
 export function normalizeTaskStatus(val: unknown): TaskStatus {
@@ -59,6 +73,13 @@ export function normalizeProjectStatus(val: unknown): ProjectStatus {
   const s = String(val ?? '').trim().toUpperCase();
   if (s === 'PARKED' || s === 'COMPLETED' || s === 'SIMPLIFIED') return s;
   return 'ACTIVE';
+}
+
+export function normalizeWaitingStatus(val: unknown): WaitingStatus {
+  const s = String(val ?? '').trim().toUpperCase();
+  if (s === 'RESOLVED' || s === 'DONE' || s === 'REPLIED' || s === 'CLOSED') return 'RESOLVED';
+  if (s === 'CANCELLED' || s === 'CANCELED' || s === 'DISCARD') return 'CANCELLED';
+  return 'WAITING';
 }
 
 /**
@@ -78,13 +99,20 @@ export function isBrainParkActive(item: Pick<BrainParkItem, 'status' | 'raw_text
   return status !== 'PROCESSED' && status !== 'DISCARD';
 }
 
-export function parseBrainParkTimestamp(ts: string): number {
+export function parseTimestampMs(ts: unknown): number {
+  if (typeof ts === 'number' && Number.isFinite(ts) && ts > 0) {
+    return ts;
+  }
   const cleaned = String(ts ?? '').trim();
   if (!cleaned) return 0;
   const parsed = Date.parse(cleaned);
   if (!Number.isNaN(parsed)) return parsed;
   const isoLike = Date.parse(cleaned.replace(' ', 'T'));
   return Number.isNaN(isoLike) ? 0 : isoLike;
+}
+
+export function parseBrainParkTimestamp(ts: string): number {
+  return parseTimestampMs(ts);
 }
 
 export function sortBrainParkNewestFirst(items: BrainParkItem[]): BrainParkItem[] {
@@ -115,7 +143,56 @@ export function getActiveBrainParkItems(items: BrainParkItem[]): BrainParkItem[]
   return sortBrainParkNewestFirst(items.filter(isBrainParkActive));
 }
 
-export function parseKitJson(raw: unknown): { fields: KitField[]; shape: KitShape } {
+function cleanStr(val: unknown): string {
+  return String(val ?? '').trim();
+}
+
+function toNonNegInt(val: unknown, fallback = 0): number {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(0, Math.round(n));
+}
+
+function parseWaitingMetadataObj(raw: unknown): WaitingMetadata | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const rec = raw as Record<string, unknown>;
+  const sent_at = cleanStr(rec.sent_at);
+  const followup_due_at = cleanStr(rec.followup_due_at);
+  const thread_ref = cleanStr(rec.thread_ref);
+  const recipient = cleanStr(rec.recipient);
+  const subject = cleanStr(rec.subject);
+  const recipient_lang = normalizeOptionalLang(rec.recipient_lang);
+  const hasNudge = rec.nudge_count !== undefined && rec.nudge_count !== '' && rec.nudge_count !== null;
+  const nudge_count = hasNudge ? toNonNegInt(rec.nudge_count, 0) : undefined;
+
+  if (
+    !sent_at &&
+    !followup_due_at &&
+    nudge_count === undefined &&
+    !thread_ref &&
+    !recipient_lang &&
+    !recipient &&
+    !subject
+  ) {
+    return undefined;
+  }
+
+  return {
+    ...(sent_at ? { sent_at } : {}),
+    ...(followup_due_at ? { followup_due_at } : {}),
+    ...(nudge_count !== undefined ? { nudge_count } : {}),
+    ...(thread_ref ? { thread_ref } : {}),
+    ...(recipient_lang ? { recipient_lang } : {}),
+    ...(recipient ? { recipient } : {}),
+    ...(subject ? { subject } : {}),
+  };
+}
+
+export function parseKitJson(raw: unknown): {
+  fields: KitField[];
+  shape: KitShape;
+  waitingMeta?: WaitingMetadata;
+} {
   if (!raw) return { fields: [], shape: 'flat' };
   let parsed: unknown = raw;
   if (typeof raw === 'string') {
@@ -129,6 +206,7 @@ export function parseKitJson(raw: unknown): { fields: KitField[]; shape: KitShap
   }
   if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
     const obj = parsed as Record<string, unknown>;
+    const waitingMeta = parseWaitingMetadataObj(obj._waiting);
     if (Array.isArray(obj.fields)) {
       const fields = obj.fields
         .map((f) => {
@@ -142,29 +220,51 @@ export function parseKitJson(raw: unknown): { fields: KitField[]; shape: KitShap
           return null;
         })
         .filter((f): f is KitField => f !== null && (f.label !== '' || f.val !== ''));
-      return { fields, shape: 'fields' };
+      return { fields, shape: 'fields', waitingMeta };
     }
-    const fields = Object.entries(obj).map(([k, v]) => ({
-      label: k,
-      val: typeof v === 'string' ? v : JSON.stringify(v),
-    }));
-    return { fields, shape: 'flat' };
+    const fields = Object.entries(obj)
+      .filter(([k]) => k !== '_waiting')
+      .map(([k, v]) => ({
+        label: k,
+        val: typeof v === 'string' ? v : JSON.stringify(v),
+      }));
+    return { fields, shape: 'flat', waitingMeta };
   }
   return { fields: [], shape: 'flat' };
+}
+
+export function extractTaskWaitingMetadata(task: TaskItem): WaitingMetadata | undefined {
+  return parseWaitingMetadataObj({
+    sent_at: task.sent_at,
+    followup_due_at: task.followup_due_at,
+    nudge_count: task.nudge_count,
+    thread_ref: task.thread_ref,
+    recipient_lang: task.recipient_lang,
+    recipient: task.recipient,
+  });
 }
 
 export function serializeKitJson(
   fields: KitField[],
   shape: KitShape,
+  waitingMeta?: WaitingMetadata,
 ): Record<string, unknown> {
   const clean = fields.filter((f) => f.label.trim() !== '' || f.val.trim() !== '');
+  const cleanMeta = parseWaitingMetadataObj(waitingMeta);
   if (shape === 'fields') {
-    return { fields: clean.map((f) => ({ label: f.label.trim(), val: f.val })) };
+    return {
+      fields: clean.map((f) => ({ label: f.label.trim(), val: f.val })),
+      ...(cleanMeta ? { _waiting: cleanMeta } : {}),
+    };
   }
-  const obj: Record<string, string> = {};
+  const obj: Record<string, unknown> = {};
   for (const f of clean) {
     const key = f.label.trim() || 'Note';
+    if (key === '_waiting') continue;
     obj[key] = f.val;
+  }
+  if (cleanMeta) {
+    obj._waiting = cleanMeta;
   }
   return obj;
 }
@@ -174,8 +274,216 @@ function toNum(v: unknown, fallback = 0): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
+function inferKitField(fields: KitField[], pattern: RegExp): string {
+  const hit = fields.find((f) => pattern.test(f.label.trim()));
+  return hit ? hit.val.trim() : '';
+}
+
+function stripWaitPrefix(title: string): string {
+  return title.replace(/^\s*\[?\s*WAIT\s*\]?\s*[:\-–—]?\s*/i, '').trim() || title.trim();
+}
+
+export function computeWaitingTiming(
+  item: Pick<WaitingForItem, 'sent_at' | 'followup_due_at'>,
+  nowMs: number = Date.now(),
+): WaitingTiming {
+  const parsedSent = parseTimestampMs(item.sent_at);
+  const parsedDue = parseTimestampMs(item.followup_due_at);
+
+  const sentAtMs =
+    parsedSent > 0
+      ? parsedSent
+      : parsedDue > 0
+        ? parsedDue - FOLLOWUP_WINDOW_MS
+        : nowMs;
+
+  const dueAtMs = parsedDue > 0 ? parsedDue : sentAtMs + FOLLOWUP_WINDOW_MS;
+
+  const elapsedHours = Math.max(0, (nowMs - sentAtMs) / 3_600_000);
+  const rawHoursRemaining = (dueAtMs - nowMs) / 3_600_000;
+  const isOverdue72h = rawHoursRemaining <= 0;
+  const hoursRemaining = isOverdue72h ? 0 : rawHoursRemaining;
+  const overdueHours = isOverdue72h ? Math.abs(rawHoursRemaining) : 0;
+
+  return {
+    sentAtMs,
+    dueAtMs,
+    elapsedHours,
+    hoursRemaining,
+    overdueHours,
+    isOverdue72h,
+  };
+}
+
+export function normalizeWaitingForList(rows: unknown): WaitingForItem[] {
+  if (!Array.isArray(rows)) return [];
+  const items: WaitingForItem[] = [];
+
+  rows.forEach((raw, idx) => {
+    if (!raw || typeof raw !== 'object') return;
+    const r = raw as Record<string, unknown>;
+    const subject = cleanStr(r.subject ?? r.title ?? r.topic ?? r.item);
+    const recipient = cleanStr(r.recipient ?? r.to ?? r.contact ?? r.person);
+    const id = cleanStr(r.id ?? r.wait_id ?? r.task_id) || `wf-${idx + 1}`;
+    if (!subject && !recipient && !cleanStr(r.id ?? r.wait_id ?? r.task_id)) return;
+
+    const sentAtRaw = cleanStr(r.sent_at ?? r.created_at ?? r.date_sent ?? r.timestamp);
+    const dueAtRaw = cleanStr(r.followup_due_at ?? r.due_at ?? r.check_date);
+    const sentMs = parseTimestampMs(sentAtRaw);
+    const computedDue =
+      dueAtRaw || (sentMs > 0 ? new Date(sentMs + FOLLOWUP_WINDOW_MS).toISOString() : '');
+
+    items.push({
+      id,
+      source: 'Waiting_For',
+      task_id: cleanStr(r.task_id) || undefined,
+      status: normalizeWaitingStatus(r.status),
+      recipient,
+      subject: stripWaitPrefix(subject || recipient || id),
+      context: cleanStr(r.context ?? r.project_code),
+      sent_at: sentAtRaw,
+      followup_due_at: computedDue,
+      nudge_count: toNonNegInt(r.nudge_count ?? r.nudges, 0),
+      thread_ref: cleanStr(r.thread_ref ?? r.thread_id ?? r.gmail_thread ?? r.email_ref),
+      recipient_lang: normalizeOptionalLang(r.recipient_lang ?? r.lang ?? r.kit_lang),
+      qual_tag: cleanStr(r.qual_tag) || 'Peace Protected',
+      notes: cleanStr(r.notes),
+      title_en: cleanStr(r.title_en) || undefined,
+      title_it: cleanStr(r.title_it) || undefined,
+      title_es: cleanStr(r.title_es) || undefined,
+      title_pt: cleanStr(r.title_pt) || undefined,
+    });
+  });
+
+  return items;
+}
+
+export function taskToWaitingItem(task: TaskItem, nowMs: number = Date.now()): WaitingForItem {
+  const recipientFromKit = inferKitField(
+    task.kit_fields,
+    /^(to|recipient|destinatario|para|contact|contatto|contacto|contato|email|advisor|beneficiario|struttura)$/i,
+  );
+  const threadFromKit = inferKitField(
+    task.kit_fields,
+    /^(thread|thread_ref|thread_id|gmail|link|url|ref)$/i,
+  );
+
+  const explicitSent = cleanStr(task.sent_at);
+  let sentAt = explicitSent;
+  if (!sentAt) {
+    if (task.days_open > 0) {
+      sentAt = new Date(nowMs - task.days_open * 86_400_000).toISOString();
+    } else if (parseTimestampMs(task.updated_at) > 0) {
+      sentAt = task.updated_at;
+    } else {
+      sentAt = new Date(nowMs).toISOString();
+    }
+  }
+
+  const sentMs = parseTimestampMs(sentAt);
+  const followupDueAt =
+    cleanStr(task.followup_due_at) ||
+    (sentMs > 0 ? new Date(sentMs + FOLLOWUP_WINDOW_MS).toISOString() : '');
+
+  const contextParts = [
+    cleanStr(task.context),
+    task.project_code && task.project_code !== 'NONE' ? cleanStr(task.project_code) : '',
+  ].filter(Boolean);
+
+  return {
+    id: task.id,
+    source: 'Tasks',
+    task_id: task.id,
+    status: 'WAITING',
+    recipient: cleanStr(task.recipient) || recipientFromKit,
+    subject: stripWaitPrefix(task.title_en || task.id),
+    context: contextParts.join(' · '),
+    sent_at: sentAt,
+    followup_due_at: followupDueAt,
+    nudge_count: toNonNegInt(task.nudge_count, 0),
+    thread_ref: cleanStr(task.thread_ref) || threadFromKit,
+    recipient_lang: task.recipient_lang ?? task.kit_lang,
+    qual_tag: task.qual_tag || 'Peace Protected',
+    notes: cleanStr(task.silent_decay_en),
+    title_en: stripWaitPrefix(task.title_en),
+    title_it: stripWaitPrefix(task.title_it || task.title_en),
+    title_es: stripWaitPrefix(task.title_es || task.title_en),
+    title_pt: stripWaitPrefix(task.title_pt || task.title_en),
+  };
+}
+
+export function getWaitingDisplaySubject(item: WaitingForItem, lang: Lang): string {
+  switch (lang) {
+    case 'IT':
+      return item.title_it || item.subject || item.title_en || item.id;
+    case 'ES':
+      return item.title_es || item.subject || item.title_en || item.id;
+    case 'PT':
+      return item.title_pt || item.subject || item.title_en || item.id;
+    default:
+      return item.title_en || item.subject || item.id;
+  }
+}
+
+export function getActiveWaitingItems(
+  snapshot: Pick<KineticSnapshot, 'tasks' | 'waitingFor'>,
+  nowMs: number = Date.now(),
+): {
+  dueNow: NormalizedWaitingEntry[];
+  waitingSoon: NormalizedWaitingEntry[];
+  all: NormalizedWaitingEntry[];
+} {
+  const activeTabItems = (snapshot.waitingFor ?? []).filter((w) => w.status === 'WAITING');
+  const seenKeys = new Set<string>();
+  const combined: WaitingForItem[] = [];
+
+  for (const w of activeTabItems) {
+    seenKeys.add(w.id);
+    if (w.task_id) seenKeys.add(w.task_id);
+    combined.push(w);
+  }
+
+  for (const tk of snapshot.tasks ?? []) {
+    if (tk.status !== 'WAIT') continue;
+    if (seenKeys.has(tk.id)) continue;
+    seenKeys.add(tk.id);
+    combined.push(taskToWaitingItem(tk, nowMs));
+  }
+
+  const entries: NormalizedWaitingEntry[] = combined.map((item) => ({
+    item,
+    timing: computeWaitingTiming(item, nowMs),
+  }));
+
+  const dueNow = entries
+    .filter((e) => e.timing.isOverdue72h)
+    .sort((a, b) => a.timing.dueAtMs - b.timing.dueAtMs);
+
+  const waitingSoon = entries
+    .filter((e) => !e.timing.isOverdue72h)
+    .sort((a, b) => a.timing.dueAtMs - b.timing.dueAtMs);
+
+  return {
+    dueNow,
+    waitingSoon,
+    all: [...dueNow, ...waitingSoon],
+  };
+}
+
 function normalizeTask(row: Record<string, unknown>): TaskItem {
-  const { fields, shape } = parseKitJson(row.kit_json);
+  const { fields, shape, waitingMeta } = parseKitJson(row.kit_json);
+  const sent_at = cleanStr(row.sent_at) || waitingMeta?.sent_at || undefined;
+  const followup_due_at = cleanStr(row.followup_due_at) || waitingMeta?.followup_due_at || undefined;
+  const hasRowNudge =
+    row.nudge_count !== undefined && row.nudge_count !== '' && row.nudge_count !== null;
+  const nudge_count = hasRowNudge
+    ? toNonNegInt(row.nudge_count, 0)
+    : waitingMeta?.nudge_count;
+  const thread_ref = cleanStr(row.thread_ref) || waitingMeta?.thread_ref || undefined;
+  const recipient_lang =
+    normalizeOptionalLang(row.recipient_lang) ?? waitingMeta?.recipient_lang;
+  const recipient = cleanStr(row.recipient) || waitingMeta?.recipient || undefined;
+
   return {
     id: String(row.id ?? ''),
     status: normalizeTaskStatus(row.status),
@@ -198,6 +506,12 @@ function normalizeTask(row: Record<string, unknown>): TaskItem {
     kit_shape: shape,
     qual_tag: String(row.qual_tag ?? 'Peace Protected'),
     updated_at: String(row.updated_at ?? ''),
+    ...(sent_at ? { sent_at } : {}),
+    ...(followup_due_at ? { followup_due_at } : {}),
+    ...(nudge_count !== undefined ? { nudge_count } : {}),
+    ...(thread_ref ? { thread_ref } : {}),
+    ...(recipient_lang ? { recipient_lang } : {}),
+    ...(recipient ? { recipient } : {}),
   };
 }
 
@@ -206,6 +520,8 @@ function normalizeSnapshot(raw: Record<string, unknown>): KineticSnapshot {
   const tasks = (tabs.Tasks ?? [])
     .filter((r) => r && String(r.id ?? '').trim() !== '')
     .map(normalizeTask);
+
+  const waitingFor = normalizeWaitingForList(tabs.Waiting_For ?? tabs.WaitingFor);
 
   const projects: ProjectItem[] = (tabs.Projects ?? [])
     .filter((r) => r && String(r.code ?? '').trim() !== '')
@@ -278,6 +594,7 @@ function normalizeSnapshot(raw: Record<string, unknown>): KineticSnapshot {
   return {
     timestamp: String(raw.timestamp ?? new Date().toISOString()),
     tasks,
+    waitingFor,
     projects,
     autopilot,
     wellnessLog,
@@ -325,6 +642,7 @@ export function loadSnapshotCache(): KineticSnapshot | null {
     if (!parsed || typeof parsed !== 'object') return null;
     return {
       ...parsed,
+      waitingFor: normalizeWaitingForList(parsed.waitingFor),
       brainPark: normalizeBrainParkList(parsed.brainPark),
     };
   } catch {

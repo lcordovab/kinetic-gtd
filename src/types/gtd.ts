@@ -10,6 +10,19 @@ export interface KitField {
   val: string;
 }
 
+export type WaitingStatus = 'WAITING' | 'RESOLVED' | 'CANCELLED';
+export type WaitingSource = 'Waiting_For' | 'Tasks';
+
+export interface WaitingMetadata {
+  sent_at?: string;
+  followup_due_at?: string;
+  nudge_count?: number;
+  thread_ref?: string;
+  recipient_lang?: Lang;
+  recipient?: string;
+  subject?: string;
+}
+
 export interface TaskItem {
   id: string;
   status: TaskStatus;
@@ -32,6 +45,47 @@ export interface TaskItem {
   kit_shape: KitShape;
   qual_tag: string;
   updated_at: string;
+  sent_at?: string;
+  followup_due_at?: string;
+  nudge_count?: number;
+  thread_ref?: string;
+  recipient_lang?: Lang;
+  recipient?: string;
+}
+
+export interface WaitingForItem {
+  id: string;
+  source: WaitingSource;
+  task_id?: string;
+  status: WaitingStatus;
+  recipient: string;
+  subject: string;
+  context: string;
+  sent_at: string;
+  followup_due_at: string;
+  nudge_count: number;
+  thread_ref: string;
+  recipient_lang?: Lang;
+  qual_tag?: string;
+  notes?: string;
+  title_en?: string;
+  title_it?: string;
+  title_es?: string;
+  title_pt?: string;
+}
+
+export interface WaitingTiming {
+  sentAtMs: number;
+  dueAtMs: number;
+  elapsedHours: number;
+  hoursRemaining: number;
+  overdueHours: number;
+  isOverdue72h: boolean;
+}
+
+export interface NormalizedWaitingEntry {
+  item: WaitingForItem;
+  timing: WaitingTiming;
 }
 
 export interface ProjectItem {
@@ -114,6 +168,7 @@ export interface MilestoneItem {
 export interface KineticSnapshot {
   timestamp: string;
   tasks: TaskItem[];
+  waitingFor: WaitingForItem[];
   projects: ProjectItem[];
   autopilot: AutopilotItem[];
   wellnessLog: WellnessLogItem[];
@@ -154,6 +209,8 @@ export type SheetActionType =
   | 'ADD_BRAIN_PARK'
   | 'UPDATE_KIT'
   | 'MOVE_TO_WAIT'
+  | 'NUDGE_WAITING'
+  | 'RESOLVE_WAITING'
   | 'UPDATE_AUTOPILOT'
   | 'LOG_WELLNESS'
   | 'SIMPLIFY_PROJECT'
