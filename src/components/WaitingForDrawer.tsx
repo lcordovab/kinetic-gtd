@@ -9,6 +9,7 @@ import {
   Hourglass,
   Link2,
   Mail,
+  MailCheck,
   RotateCw,
   Sparkles,
   User,
@@ -74,6 +75,16 @@ function buildCheckInTemplate(
 
 function isHttpUrl(val: string): boolean {
   return /^https?:\/\/\S+$/i.test(val.trim());
+}
+
+function resolveThreadUrl(val: string): string | null {
+  const trimmed = val.trim();
+  if (!trimmed) return null;
+  if (isHttpUrl(trimmed)) return trimmed;
+  if (/^[0-9a-f]{12,32}$/i.test(trimmed)) {
+    return `https://mail.google.com/mail/#all/${encodeURIComponent(trimmed)}`;
+  }
+  return null;
 }
 
 export const WaitingForDrawer: React.FC<WaitingForDrawerProps> = ({
@@ -172,17 +183,24 @@ export const WaitingForDrawer: React.FC<WaitingForDrawerProps> = ({
           <h3 className="text-sm font-extrabold text-ink leading-snug break-words">
             {displaySubject}
           </h3>
-          {(item.context || item.thread_ref) && (
+          {(item.context || item.thread_ref || item.draft_created === 'YES') && (
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted">
               {item.context && (
                 <span className="px-2 py-0.5 rounded-full bg-surface border border-hairline font-semibold">
                   {item.context}
                 </span>
               )}
-              {item.thread_ref &&
-                (isHttpUrl(item.thread_ref) ? (
+              {item.draft_created === 'YES' && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sage-bg border border-sage-border text-sage-text font-semibold">
+                  <MailCheck className="w-3 h-3 shrink-0" />
+                  <span>{t('waiting.draftReady')}</span>
+                </span>
+              )}
+              {item.thread_ref && (() => {
+                const threadUrl = resolveThreadUrl(item.thread_ref);
+                return threadUrl ? (
                   <a
-                    href={item.thread_ref}
+                    href={threadUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface border border-hairline text-accent hover:text-accent-hover font-semibold max-w-full truncate"
@@ -196,7 +214,8 @@ export const WaitingForDrawer: React.FC<WaitingForDrawerProps> = ({
                     <Link2 className="w-3 h-3 shrink-0" />
                     <span className="truncate">{item.thread_ref}</span>
                   </span>
-                ))}
+                );
+              })()}
             </div>
           )}
           {item.notes && (

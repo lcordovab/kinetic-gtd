@@ -10,8 +10,9 @@ export interface KitField {
   val: string;
 }
 
-export type WaitingStatus = 'WAITING' | 'RESOLVED' | 'CANCELLED';
+export type WaitingStatus = 'WAITING' | 'DUE_72H' | 'RESOLVED' | 'CANCELLED';
 export type WaitingSource = 'Waiting_For' | 'Tasks';
+export type DraftCreatedFlag = 'YES' | 'NO';
 
 export interface WaitingMetadata {
   sent_at?: string;
@@ -65,6 +66,8 @@ export interface WaitingForItem {
   followup_due_at: string;
   nudge_count: number;
   thread_ref: string;
+  updated_at?: string;
+  draft_created?: DraftCreatedFlag;
   recipient_lang?: Lang;
   qual_tag?: string;
   notes?: string;

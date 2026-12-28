@@ -112,6 +112,7 @@
     "groupWaiting": "Em Espera (<72h)",
     "recipientFallback": "Aguardando resposta",
     "threadLink": "Abrir conversa",
+    "draftReady": "Rascunho pronto",
     "nudgeCountSingle": "1 lembrete",
     "nudgeCount": "{{count}} lembretes",
     "elapsedLabel": "Enviado há {{time}}",

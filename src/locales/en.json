@@ -112,6 +112,7 @@
     "groupWaiting": "Waiting (<72h)",
     "recipientFallback": "Waiting on reply",
     "threadLink": "Open thread",
+    "draftReady": "Draft ready",
     "nudgeCountSingle": "1 nudge",
     "nudgeCount": "{{count}} nudges",
     "elapsedLabel": "Sent {{time}} ago",

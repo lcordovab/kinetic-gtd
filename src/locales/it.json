@@ -112,6 +112,7 @@
     "groupWaiting": "In Attesa (<72h)",
     "recipientFallback": "In attesa di risposta",
     "threadLink": "Apri thread",
+    "draftReady": "Bozza pronta",
     "nudgeCountSingle": "1 sollecito",
     "nudgeCount": "{{count}} solleciti",
     "elapsedLabel": "Inviata {{time}} fa",

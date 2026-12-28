@@ -3,6 +3,7 @@ import type {
   BrainParkItem,
   BrainParkStatus,
   ConfigRadarItem,
+  DraftCreatedFlag,
   EnergyLevel,
   GmailReplyItem,
   KineticSnapshot,
@@ -79,7 +80,28 @@ export function normalizeWaitingStatus(val: unknown): WaitingStatus {
   const s = String(val ?? '').trim().toUpperCase();
   if (s === 'RESOLVED' || s === 'DONE' || s === 'REPLIED' || s === 'CLOSED') return 'RESOLVED';
   if (s === 'CANCELLED' || s === 'CANCELED' || s === 'DISCARD') return 'CANCELLED';
+  if (s === 'DUE_72H' || s === 'DUE' || s === 'OVERDUE' || s === 'OVERDUE_72H') return 'DUE_72H';
   return 'WAITING';
+}
+
+export function isWaitingStatusActive(status: WaitingStatus): boolean {
+  return status === 'WAITING' || status === 'DUE_72H';
+}
+
+export function normalizeDraftCreated(val: unknown): DraftCreatedFlag {
+  if (val === true) return 'YES';
+  const s = String(val ?? '').trim().toUpperCase();
+  if (s === 'YES' || s === 'TRUE' || s === '1') return 'YES';
+  return 'NO';
+}
+
+function normalizeWaitingCompareKey(val: string): string {
+  return val
+    .trim()
+    .toLowerCase()
+    .replace(/^(?:\s*(?:re|fw|fwd)\s*:\s*|\s*\[\s*wait\s*\]\s*[:\-–—]?\s*)+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /**
@@ -284,7 +306,7 @@ function stripWaitPrefix(title: string): string {
 }
 
 export function computeWaitingTiming(
-  item: Pick<WaitingForItem, 'sent_at' | 'followup_due_at'>,
+  item: Pick<WaitingForItem, 'sent_at' | 'followup_due_at'> & Partial<Pick<WaitingForItem, 'status'>>,
   nowMs: number = Date.now(),
 ): WaitingTiming {
   const parsedSent = parseTimestampMs(item.sent_at);
@@ -301,9 +323,9 @@ export function computeWaitingTiming(
 
   const elapsedHours = Math.max(0, (nowMs - sentAtMs) / 3_600_000);
   const rawHoursRemaining = (dueAtMs - nowMs) / 3_600_000;
-  const isOverdue72h = rawHoursRemaining <= 0;
+  const isOverdue72h = rawHoursRemaining <= 0 || item.status === 'DUE_72H';
   const hoursRemaining = isOverdue72h ? 0 : rawHoursRemaining;
-  const overdueHours = isOverdue72h ? Math.abs(rawHoursRemaining) : 0;
+  const overdueHours = rawHoursRemaining <= 0 ? Math.abs(rawHoursRemaining) : 0;
 
   return {
     sentAtMs,
@@ -324,8 +346,9 @@ export function normalizeWaitingForList(rows: unknown): WaitingForItem[] {
     const r = raw as Record<string, unknown>;
     const subject = cleanStr(r.subject ?? r.title ?? r.topic ?? r.item);
     const recipient = cleanStr(r.recipient ?? r.to ?? r.contact ?? r.person);
-    const id = cleanStr(r.id ?? r.wait_id ?? r.task_id) || `wf-${idx + 1}`;
-    if (!subject && !recipient && !cleanStr(r.id ?? r.wait_id ?? r.task_id)) return;
+    const threadRef = cleanStr(r.thread_id ?? r.thread_ref ?? r.gmail_thread ?? r.email_ref);
+    const id = cleanStr(r.id ?? r.thread_id ?? r.wait_id ?? r.task_id) || `wf-${idx + 1}`;
+    if (!subject && !recipient && !threadRef && !cleanStr(r.id ?? r.wait_id ?? r.task_id)) return;
 
     const sentAtRaw = cleanStr(r.sent_at ?? r.created_at ?? r.date_sent ?? r.timestamp);
     const dueAtRaw = cleanStr(r.followup_due_at ?? r.due_at ?? r.check_date);
@@ -344,7 +367,9 @@ export function normalizeWaitingForList(rows: unknown): WaitingForItem[] {
       sent_at: sentAtRaw,
       followup_due_at: computedDue,
       nudge_count: toNonNegInt(r.nudge_count ?? r.nudges, 0),
-      thread_ref: cleanStr(r.thread_ref ?? r.thread_id ?? r.gmail_thread ?? r.email_ref),
+      thread_ref: threadRef,
+      updated_at: cleanStr(r.updated_at),
+      draft_created: normalizeDraftCreated(r.draft_created),
       recipient_lang: normalizeOptionalLang(r.recipient_lang ?? r.lang ?? r.kit_lang),
       qual_tag: cleanStr(r.qual_tag) || 'Peace Protected',
       notes: cleanStr(r.notes),
@@ -402,6 +427,8 @@ export function taskToWaitingItem(task: TaskItem, nowMs: number = Date.now()): W
     followup_due_at: followupDueAt,
     nudge_count: toNonNegInt(task.nudge_count, 0),
     thread_ref: cleanStr(task.thread_ref) || threadFromKit,
+    updated_at: cleanStr(task.updated_at),
+    draft_created: 'NO',
     recipient_lang: task.recipient_lang ?? task.kit_lang,
     qual_tag: task.qual_tag || 'Peace Protected',
     notes: cleanStr(task.silent_decay_en),
@@ -433,21 +460,53 @@ export function getActiveWaitingItems(
   waitingSoon: NormalizedWaitingEntry[];
   all: NormalizedWaitingEntry[];
 } {
-  const activeTabItems = (snapshot.waitingFor ?? []).filter((w) => w.status === 'WAITING');
-  const seenKeys = new Set<string>();
+  // Deduplicate Waiting_For rows sharing the same thread_ref or id, keeping the latest by updated_at/sent_at.
+  const dedupedMap = new Map<string, { item: WaitingForItem; ts: number; idx: number }>();
+  (snapshot.waitingFor ?? []).forEach((w, idx) => {
+    const normThread = cleanStr(w.thread_ref).toLowerCase();
+    const key = normThread ? `thread:${normThread}` : `id:${cleanStr(w.id).toLowerCase()}`;
+    const ts = parseTimestampMs(w.updated_at || w.sent_at);
+    const existing = dedupedMap.get(key);
+    if (!existing || ts > existing.ts || (ts === existing.ts && idx >= existing.idx)) {
+      dedupedMap.set(key, { item: w, ts, idx });
+    }
+  });
+
+  const dedupedTabItems = Array.from(dedupedMap.values()).map((entry) => entry.item);
+
+  // Track all thread_refs present in Waiting_For (including RESOLVED) so Tasks WAIT rows don't resurrect them.
+  const seenIds = new Set<string>();
+  const seenThreads = new Set<string>();
+  const seenSignatures = new Set<string>();
   const combined: WaitingForItem[] = [];
 
-  for (const w of activeTabItems) {
-    seenKeys.add(w.id);
-    if (w.task_id) seenKeys.add(w.task_id);
+  for (const w of dedupedTabItems) {
+    const normThread = cleanStr(w.thread_ref).toLowerCase();
+    if (normThread) seenThreads.add(normThread);
+    if (!isWaitingStatusActive(w.status)) continue;
+
+    seenIds.add(w.id);
+    if (w.task_id) seenIds.add(w.task_id);
+    const recKey = normalizeWaitingCompareKey(w.recipient);
+    const subKey = normalizeWaitingCompareKey(w.subject);
+    if (recKey && subKey) seenSignatures.add(`${recKey}::${subKey}`);
     combined.push(w);
   }
 
   for (const tk of snapshot.tasks ?? []) {
     if (tk.status !== 'WAIT') continue;
-    if (seenKeys.has(tk.id)) continue;
-    seenKeys.add(tk.id);
-    combined.push(taskToWaitingItem(tk, nowMs));
+    if (seenIds.has(tk.id)) continue;
+    const mapped = taskToWaitingItem(tk, nowMs);
+    const normThread = cleanStr(mapped.thread_ref).toLowerCase();
+    if (normThread && seenThreads.has(normThread)) continue;
+    const recKey = normalizeWaitingCompareKey(mapped.recipient);
+    const subKey = normalizeWaitingCompareKey(mapped.subject);
+    if (recKey && subKey && seenSignatures.has(`${recKey}::${subKey}`)) continue;
+
+    seenIds.add(tk.id);
+    if (normThread) seenThreads.add(normThread);
+    if (recKey && subKey) seenSignatures.add(`${recKey}::${subKey}`);
+    combined.push(mapped);
   }
 
   const entries: NormalizedWaitingEntry[] = combined.map((item) => ({
@@ -521,7 +580,9 @@ function normalizeSnapshot(raw: Record<string, unknown>): KineticSnapshot {
     .filter((r) => r && String(r.id ?? '').trim() !== '')
     .map(normalizeTask);
 
-  const waitingFor = normalizeWaitingForList(tabs.Waiting_For ?? tabs.WaitingFor);
+  const waitingFor = normalizeWaitingForList(
+    tabs.Waiting_For ?? tabs.WaitingFor ?? raw.waiting_for,
+  );
 
   const projects: ProjectItem[] = (tabs.Projects ?? [])
     .filter((r) => r && String(r.code ?? '').trim() !== '')

@@ -112,6 +112,7 @@
     "groupWaiting": "En Espera (<72h)",
     "recipientFallback": "Esperando respuesta",
     "threadLink": "Abrir hilo",
+    "draftReady": "Borrador listo",
     "nudgeCountSingle": "1 recordatorio",
     "nudgeCount": "{{count}} recordatorios",
     "elapsedLabel": "Enviado hace {{time}}",

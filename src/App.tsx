@@ -325,12 +325,14 @@ const CockpitShell: React.FC<{
     commitSnapshot((prev) => ({
       ...prev,
       waitingFor: prev.waitingFor.map((w) =>
-        w.id === item.id
+        w.id === item.id || (Boolean(item.thread_ref) && w.thread_ref === item.thread_ref)
           ? {
               ...w,
+              status: 'WAITING',
               sent_at: preservedSent,
               followup_due_at: nextDueIso,
               nudge_count: nextNudge,
+              updated_at: nowIso,
             }
           : w,
       ),
@@ -369,11 +371,13 @@ const CockpitShell: React.FC<{
       });
     } else {
       void mutate('NUDGE_WAITING', {
+        thread_id: item.thread_ref || item.id,
         id: item.id,
         task_id: item.task_id ?? '',
         sent_at: preservedSent,
         followup_due_at: nextDueIso,
         nudge_count: nextNudge,
+        status: 'WAITING',
         updated_at: nowIso,
       });
     }
@@ -390,7 +394,9 @@ const CockpitShell: React.FC<{
     commitSnapshot((prev) => ({
       ...prev,
       waitingFor: prev.waitingFor.map((w) =>
-        w.id === item.id ? { ...w, status: 'RESOLVED' } : w,
+        w.id === item.id || (Boolean(item.thread_ref) && w.thread_ref === item.thread_ref)
+          ? { ...w, status: 'RESOLVED', updated_at: nowIso }
+          : w,
       ),
       tasks: linkedTaskId
         ? prev.tasks.map((tk) =>
@@ -404,9 +410,11 @@ const CockpitShell: React.FC<{
     } else {
       void (async () => {
         await mutate('RESOLVE_WAITING', {
+          thread_id: item.thread_ref || item.id,
           id: item.id,
           task_id: item.task_id ?? '',
           status: 'RESOLVED',
+          updated_at: nowIso,
           resolved_at: nowIso,
         });
         if (linkedTaskId) {
