@@ -3,12 +3,13 @@ import {
   CheckCircle2,
   Coffee,
   Flame,
+  History,
   SlidersHorizontal,
   Sparkles,
   TrendingUp,
   Zap,
 } from 'lucide-react';
-import type { FairMeterWeights, KineticSnapshot, TaskItem } from '../types/gtd';
+import type { CompletedWindow, FairMeterWeights, KineticSnapshot, TaskItem } from '../types/gtd';
 import { useI18n } from '../lib/i18n';
 import { getConfigValue, getTaskTitle } from '../lib/sheetsApi';
 
@@ -18,6 +19,8 @@ interface WellnessViewProps {
   snapshot: KineticSnapshot;
   rawEnergyPct: number;
   weights: FairMeterWeights;
+  completedCount: number;
+  onOpenCompleted: (window: CompletedWindow) => void;
   onUpdateWeights: (w: FairMeterWeights) => void;
   onLogRest: () => void;
   onPlugDrain: (task: TaskItem) => void;
@@ -47,6 +50,8 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
   snapshot,
   rawEnergyPct,
   weights,
+  completedCount,
+  onOpenCompleted,
   onUpdateWeights,
   onLogRest,
   onPlugDrain,
@@ -209,9 +214,23 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
     <div className="space-y-4">
       {/* Header + Horizon Switcher */}
       <div className="flex flex-col gap-2.5">
-        <div>
-          <h1 className="text-xl font-extrabold text-ink tracking-tight">{t('wellness.title')}</h1>
-          <p className="text-xs text-ink-muted">{t('wellness.subtitle')}</p>
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <h1 className="text-xl font-extrabold text-ink tracking-tight">{t('wellness.title')}</h1>
+            <p className="text-xs text-ink-muted">{t('wellness.subtitle')}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenCompleted(horizon)}
+            aria-label={t('completed.openDrawerAria', { count: completedCount })}
+            className="shrink-0 min-h-[44px] px-3 rounded-2xl bg-surface border border-hairline hover:border-sage-border hover:bg-sage-bg/50 text-ink text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors"
+          >
+            <History className="w-4 h-4 text-sage-text shrink-0" />
+            <span>{t('completed.triggerLabel')}</span>
+            <span className="px-1.5 py-0.5 rounded-full bg-sage-bg border border-sage-border text-sage-text text-[10px] font-bold tabular-nums">
+              {completedCount}
+            </span>
+          </button>
         </div>
 
         <div className="grid grid-cols-3 gap-1.5 bg-surface border border-hairline rounded-2xl p-1">

@@ -207,8 +207,46 @@ export interface LocalPrefs {
   stuckDraftTitle?: string;
 }
 
+export type CompletedWindow = 'today' | '7d' | '30d';
+export type CompletedSource = 'Tasks' | 'Wellness_Log' | 'Merged';
+
+export interface CompletedHistoryItem {
+  key: string;
+  id: string;
+  taskId?: string;
+  source: CompletedSource;
+  canReopenTask: boolean;
+  titleEn: string;
+  titleIt?: string;
+  titleEs?: string;
+  titlePt?: string;
+  completedAt: string;
+  completedAtMs: number;
+  hasExplicitTime: boolean;
+  qualTag?: string;
+  impactPoints?: number;
+  notes?: string;
+  projectCode?: string;
+  context?: string;
+  isDemoNote?: boolean;
+  rawLogDate?: string;
+  rawLogNotes?: string;
+  rawActionType?: string;
+}
+
+export interface GroupedCompletedHistory {
+  today: CompletedHistoryItem[];
+  earlier7d: CompletedHistoryItem[];
+  earlier30d: CompletedHistoryItem[];
+  windowToday: CompletedHistoryItem[];
+  window7d: CompletedHistoryItem[];
+  window30d: CompletedHistoryItem[];
+  all: CompletedHistoryItem[];
+}
+
 export type SheetActionType =
   | 'COMPLETE_TASK'
+  | 'REOPEN_TASK'
   | 'ADD_BRAIN_PARK'
   | 'UPDATE_KIT'
   | 'MOVE_TO_WAIT'

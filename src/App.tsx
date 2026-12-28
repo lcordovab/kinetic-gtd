@@ -2,6 +2,8 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { Moon } from 'lucide-react';
 import type {
   AutopilotItem,
+  CompletedHistoryItem,
+  CompletedWindow,
   FairMeterWeights,
   KineticSnapshot,
   KitField,
@@ -32,7 +34,9 @@ import {
   flushQueue,
   getActiveBrainParkItems,
   getActiveWaitingItems,
+  getCompletedHistory,
   getWaitingDisplaySubject,
+  isWellnessCompletionEntry,
   loadQueue,
   loadSnapshotCache,
   postMutation,
@@ -47,6 +51,7 @@ import { Header } from './components/Header';
 import { BrainParkBar } from './components/BrainParkBar';
 import { BrainParkDrawer } from './components/BrainParkDrawer';
 import { WaitingForDrawer } from './components/WaitingForDrawer';
+import { CompletedDrawer } from './components/CompletedDrawer';
 import { BottomNav } from './components/BottomNav';
 import { SettingsModal } from './components/SettingsModal';
 import { WellnessView } from './views/WellnessView';
@@ -83,6 +88,8 @@ const CockpitShell: React.FC<{
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [brainParkOpen, setBrainParkOpen] = useState(false);
   const [waitingOpen, setWaitingOpen] = useState(false);
+  const [completedOpen, setCompletedOpen] = useState(false);
+  const [completedWindow, setCompletedWindow] = useState<CompletedWindow>('30d');
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [pinnedTaskId, setPinnedTaskId] = useState<string | null>(null);
   const [openKitTaskId, setOpenKitTaskId] = useState<string | null>(null);
@@ -198,6 +205,7 @@ const CockpitShell: React.FC<{
     setOpenKitTaskId(null);
     setBrainParkOpen(false);
     setWaitingOpen(false);
+    setCompletedOpen(false);
     setActiveTab('wellness');
   };
 
@@ -483,6 +491,70 @@ const CockpitShell: React.FC<{
     void mutate('UPDATE_AUTOPILOT', { id: item.id, status_value: nextStatus });
   };
 
+  const handleReopenCompleted = (item: CompletedHistoryItem) => {
+    const now = Date.now();
+    const nowIso = new Date(now).toISOString();
+    const targetTaskId = item.taskId?.trim() ?? '';
+    const isRealTaskId = Boolean(targetTaskId) && targetTaskId.toUpperCase() !== 'MANUAL';
+    const normTaskId = targetTaskId.toLowerCase();
+
+    commitSnapshot((prev) => {
+      const nextTasks =
+        item.canReopenTask && isRealTaskId
+          ? prev.tasks.map((tk) =>
+              tk.id.trim().toLowerCase() === normTaskId
+                ? { ...tk, status: 'ACTIVE' as const, updated_at: nowIso }
+                : tk,
+            )
+          : prev.tasks;
+
+      let nextWellnessLog = prev.wellnessLog;
+      if (isRealTaskId) {
+        nextWellnessLog = prev.wellnessLog.filter(
+          (w) =>
+            !(
+              isWellnessCompletionEntry(w) &&
+              w.task_id.trim().toLowerCase() === normTaskId
+            ),
+        );
+      } else {
+        const targetDate = item.rawLogDate ?? '';
+        const targetNotes = item.rawLogNotes ?? '';
+        let removeIdx = -1;
+        for (let i = prev.wellnessLog.length - 1; i >= 0; i -= 1) {
+          const w = prev.wellnessLog[i];
+          if (
+            isWellnessCompletionEntry(w) &&
+            w.date === targetDate &&
+            w.notes === targetNotes
+          ) {
+            removeIdx = i;
+            break;
+          }
+        }
+        if (removeIdx !== -1) {
+          nextWellnessLog = prev.wellnessLog.filter((_, idx) => idx !== removeIdx);
+        }
+      }
+
+      return {
+        ...prev,
+        tasks: nextTasks,
+        wellnessLog: nextWellnessLog,
+      };
+    });
+
+    setNowMs(now);
+    void mutate('REOPEN_TASK', {
+      task_id: item.taskId ?? '',
+      completed_at: item.completedAt,
+      date: item.rawLogDate ?? '',
+      notes: item.rawLogNotes ?? '',
+      title: item.titleEn,
+    });
+    showToast(item.canReopenTask ? t('completed.reopenedToast') : t('completed.undoneToast'));
+  };
+
   const activeSnap = snapshot ?? createEmptySnapshot();
   const activeBrainParkItems = useMemo(
     () => getActiveBrainParkItems(activeSnap.brainPark),
@@ -490,6 +562,10 @@ const CockpitShell: React.FC<{
   );
   const activeWaiting = useMemo(
     () => getActiveWaitingItems(activeSnap, nowMs),
+    [activeSnap, nowMs],
+  );
+  const completedHistory = useMemo(
+    () => getCompletedHistory(activeSnap, nowMs),
     [activeSnap, nowMs],
   );
 
@@ -542,6 +618,11 @@ const CockpitShell: React.FC<{
             snapshot={activeSnap}
             rawEnergyPct={prefs.rawEnergyPct}
             weights={prefs.fairMeterWeights}
+            completedCount={completedHistory.window30d.length}
+            onOpenCompleted={(win) => {
+              setCompletedWindow(win);
+              setCompletedOpen(true);
+            }}
             onUpdateWeights={(fairMeterWeights: FairMeterWeights) =>
               onUpdatePrefs({ fairMeterWeights })
             }
@@ -650,6 +731,16 @@ const CockpitShell: React.FC<{
         onToast={showToast}
       />
 
+      {/* Completed History Drawer */}
+      <CompletedDrawer
+        open={completedOpen}
+        initialWindow={completedWindow}
+        history={completedHistory}
+        nowMs={nowMs}
+        onClose={() => setCompletedOpen(false)}
+        onReopen={handleReopenCompleted}
+      />
+
       {/* Settings Modal */}
       <SettingsModal
         open={settingsOpen}
@@ -657,6 +748,12 @@ const CockpitShell: React.FC<{
         creds={demoMode ? null : creds}
         syncState={demoMode ? 'demo' : syncState}
         prefs={prefs}
+        completedCount={completedHistory.window30d.length}
+        onOpenCompleted={() => {
+          setSettingsOpen(false);
+          setCompletedWindow('30d');
+          setCompletedOpen(true);
+        }}
         onUpdatePrefs={onUpdatePrefs}
         onSyncNow={() => {
           if (creds && !demoMode) void syncWithSheet(creds);

@@ -2,10 +2,12 @@ import type {
   AutopilotItem,
   BrainParkItem,
   BrainParkStatus,
+  CompletedHistoryItem,
   ConfigRadarItem,
   DraftCreatedFlag,
   EnergyLevel,
   GmailReplyItem,
+  GroupedCompletedHistory,
   KineticSnapshot,
   KitField,
   KitShape,
@@ -66,7 +68,9 @@ export function normalizeOptionalLang(val: unknown): Lang | undefined {
 
 export function normalizeTaskStatus(val: unknown): TaskStatus {
   const s = String(val ?? '').trim().toUpperCase();
-  if (s === 'WAIT' || s === 'DONE' || s === 'PARKED') return s;
+  if (s === 'WAIT' || s === 'WAITING') return 'WAIT';
+  if (s === 'DONE' || s === 'COMPLETED' || s === 'COMPLETE' || s === 'CLOSED') return 'DONE';
+  if (s === 'PARKED') return 'PARKED';
   return 'ACTIVE';
 }
 
@@ -529,6 +533,257 @@ export function getActiveWaitingItems(
   };
 }
 
+const WELLNESS_COMPLETION_ACTIONS = new Set([
+  'COMPLETION',
+  'COMPLETE',
+  'COMPLETED',
+  'DONE',
+  'TASK_COMPLETE',
+  'TASK_COMPLETED',
+]);
+
+export function isWellnessCompletionEntry(
+  entry: Pick<WellnessLogItem, 'action_type'>,
+): boolean {
+  return WELLNESS_COMPLETION_ACTIONS.has(String(entry.action_type ?? '').trim().toUpperCase());
+}
+
+export function parseCompletedTimestamp(ts: unknown): { ms: number; hasExplicitTime: boolean } {
+  if (typeof ts === 'number' && Number.isFinite(ts) && ts > 0) {
+    return { ms: ts, hasExplicitTime: true };
+  }
+  const cleaned = String(ts ?? '').trim();
+  if (!cleaned) return { ms: 0, hasExplicitTime: false };
+
+  // Parse YYYY-MM-DD as local midnight so date-only entries don't shift across timezones.
+  const dateOnlyMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(cleaned);
+  if (dateOnlyMatch) {
+    const year = Number(dateOnlyMatch[1]);
+    const month = Number(dateOnlyMatch[2]);
+    const day = Number(dateOnlyMatch[3]);
+    const localMs = new Date(year, month - 1, day, 0, 0, 0, 0).getTime();
+    return Number.isNaN(localMs)
+      ? { ms: 0, hasExplicitTime: false }
+      : { ms: localMs, hasExplicitTime: false };
+  }
+
+  const parsedMs = parseTimestampMs(cleaned);
+  return parsedMs > 0 ? { ms: parsedMs, hasExplicitTime: true } : { ms: 0, hasExplicitTime: false };
+}
+
+export function getCompletedDisplayTitle(item: CompletedHistoryItem, lang: Lang): string {
+  switch (lang) {
+    case 'IT':
+      return item.titleIt || item.titleEn || item.id;
+    case 'ES':
+      return item.titleEs || item.titleEn || item.id;
+    case 'PT':
+      return item.titlePt || item.titleEn || item.id;
+    default:
+      return item.titleEn || item.id;
+  }
+}
+
+export function getCompletedHistory(
+  snapshot: Pick<KineticSnapshot, 'tasks' | 'wellnessLog'>,
+  nowMs: number = Date.now(),
+): GroupedCompletedHistory {
+  const taskById = new Map<string, TaskItem>();
+  for (const tk of snapshot.tasks ?? []) {
+    const normId = cleanStr(tk.id).toLowerCase();
+    if (normId) taskById.set(normId, tk);
+  }
+
+  const deduped = new Map<string, { item: CompletedHistoryItem; order: number }>();
+  let orderCounter = 0;
+
+  // 1. Collect DONE / COMPLETED tasks.
+  for (const tk of snapshot.tasks ?? []) {
+    if (normalizeTaskStatus(tk.status) !== 'DONE') continue;
+    const rawId = cleanStr(tk.id);
+    if (!rawId) continue;
+    const key = `task:${rawId.toLowerCase()}`;
+    const parsed = parseCompletedTimestamp(tk.updated_at);
+    const projectCode =
+      tk.project_code && tk.project_code.trim().toUpperCase() !== 'NONE'
+        ? cleanStr(tk.project_code)
+        : undefined;
+    const candidate: CompletedHistoryItem = {
+      key,
+      id: rawId,
+      taskId: rawId,
+      source: 'Tasks',
+      canReopenTask: true,
+      titleEn: cleanStr(tk.title_en) || rawId,
+      titleIt: cleanStr(tk.title_it) || undefined,
+      titleEs: cleanStr(tk.title_es) || undefined,
+      titlePt: cleanStr(tk.title_pt) || undefined,
+      completedAt: cleanStr(tk.updated_at),
+      completedAtMs: parsed.ms,
+      hasExplicitTime: parsed.hasExplicitTime,
+      qualTag: cleanStr(tk.qual_tag) || undefined,
+      projectCode,
+      context: cleanStr(tk.context) || undefined,
+    };
+
+    const existing = deduped.get(key);
+    if (
+      !existing ||
+      candidate.completedAtMs > existing.item.completedAtMs ||
+      (candidate.completedAtMs === existing.item.completedAtMs && orderCounter >= existing.order)
+    ) {
+      deduped.set(key, { item: candidate, order: orderCounter });
+    }
+    orderCounter += 1;
+  }
+
+  // 2. Collect Wellness_Log completion entries and merge matching DONE tasks.
+  for (const entry of snapshot.wellnessLog ?? []) {
+    if (!isWellnessCompletionEntry(entry)) continue;
+    const rawTaskId = cleanStr(entry.task_id);
+    const normTaskId = rawTaskId.toLowerCase();
+    const isRealTaskId = Boolean(rawTaskId) && rawTaskId.toUpperCase() !== 'MANUAL';
+    const parsed = parseCompletedTimestamp(entry.date);
+    const points =
+      Number.isFinite(entry.impact_points) && entry.impact_points > 0
+        ? Math.round(entry.impact_points)
+        : undefined;
+    const logNotes = cleanStr(entry.notes);
+    const logQualTag = cleanStr(entry.qual_tag);
+
+    const taskKey = `task:${normTaskId}`;
+    if (isRealTaskId && deduped.has(taskKey)) {
+      const existingEntry = deduped.get(taskKey)!;
+      const existing = existingEntry.item;
+      const notesDiffersFromTitle =
+        logNotes && logNotes.toLowerCase() !== existing.titleEn.toLowerCase() ? logNotes : undefined;
+
+      const keepExistingTs =
+        existing.hasExplicitTime &&
+        (existing.completedAtMs >= parsed.ms || Math.abs(parsed.ms - existing.completedAtMs) <= 86_400_000);
+      const useLogTs = !keepExistingTs && parsed.ms > existing.completedAtMs;
+
+      deduped.set(taskKey, {
+        item: {
+          ...existing,
+          source: 'Merged',
+          qualTag: logQualTag || existing.qualTag,
+          impactPoints: points ?? existing.impactPoints,
+          notes: notesDiffersFromTitle ?? existing.notes,
+          rawLogDate: entry.date,
+          rawLogNotes: entry.notes,
+          rawActionType: entry.action_type,
+          ...(useLogTs
+            ? {
+                completedAt: cleanStr(entry.date),
+                completedAtMs: parsed.ms,
+                hasExplicitTime: parsed.hasExplicitTime,
+              }
+            : {}),
+        },
+        order: Math.max(existingEntry.order, orderCounter),
+      });
+      orderCounter += 1;
+      continue;
+    }
+
+    const linkedTask = isRealTaskId ? taskById.get(normTaskId) : undefined;
+    const normDateKey = cleanStr(entry.date).toLowerCase();
+    const normSig = cleanStr(entry.notes || entry.qual_tag)
+      .toLowerCase()
+      .replace(/\s+/g, ' ');
+    const key = isRealTaskId
+      ? `log-task:${normTaskId}`
+      : `log-manual:${normDateKey}::${normSig}`;
+
+    const titleEn =
+      cleanStr(linkedTask?.title_en) || logNotes || logQualTag || rawTaskId || 'Completed';
+    const notes =
+      linkedTask && logNotes && logNotes.toLowerCase() !== titleEn.toLowerCase()
+        ? logNotes
+        : undefined;
+
+    const candidate: CompletedHistoryItem = {
+      key,
+      id: rawTaskId || `${entry.date}-${orderCounter}`,
+      taskId: isRealTaskId ? rawTaskId : undefined,
+      source: 'Wellness_Log',
+      canReopenTask: false,
+      titleEn,
+      titleIt: cleanStr(linkedTask?.title_it) || undefined,
+      titleEs: cleanStr(linkedTask?.title_es) || undefined,
+      titlePt: cleanStr(linkedTask?.title_pt) || undefined,
+      completedAt: cleanStr(entry.date),
+      completedAtMs: parsed.ms,
+      hasExplicitTime: parsed.hasExplicitTime,
+      qualTag: logQualTag || undefined,
+      impactPoints: points,
+      notes,
+      projectCode:
+        linkedTask?.project_code && linkedTask.project_code.trim().toUpperCase() !== 'NONE'
+          ? cleanStr(linkedTask.project_code)
+          : undefined,
+      context: cleanStr(linkedTask?.context) || undefined,
+      isDemoNote: /^sys_[1-4]$/.test(rawTaskId),
+      rawLogDate: entry.date,
+      rawLogNotes: entry.notes,
+      rawActionType: entry.action_type,
+    };
+
+    const existing = deduped.get(key);
+    if (
+      !existing ||
+      candidate.completedAtMs > existing.item.completedAtMs ||
+      (candidate.completedAtMs === existing.item.completedAtMs && orderCounter >= existing.order)
+    ) {
+      deduped.set(key, { item: candidate, order: orderCounter });
+    }
+    orderCounter += 1;
+  }
+
+  const all = Array.from(deduped.values())
+    .sort((a, b) => {
+      if (b.item.completedAtMs !== a.item.completedAtMs) {
+        return b.item.completedAtMs - a.item.completedAtMs;
+      }
+      return b.order - a.order;
+    })
+    .map((entry) => entry.item);
+
+  const nowDate = new Date(nowMs);
+  const startOfTodayMs = new Date(
+    nowDate.getFullYear(),
+    nowDate.getMonth(),
+    nowDate.getDate(),
+  ).getTime();
+  const cutoff7dMs = startOfTodayMs - 7 * 86_400_000;
+  const cutoff30dMs = startOfTodayMs - 30 * 86_400_000;
+
+  const today: CompletedHistoryItem[] = [];
+  const earlier7d: CompletedHistoryItem[] = [];
+  const earlier30d: CompletedHistoryItem[] = [];
+
+  for (const item of all) {
+    if (item.completedAtMs >= startOfTodayMs) {
+      today.push(item);
+    } else if (item.completedAtMs >= cutoff7dMs) {
+      earlier7d.push(item);
+    } else if (item.completedAtMs >= cutoff30dMs || item.completedAtMs === 0) {
+      earlier30d.push(item);
+    }
+  }
+
+  return {
+    today,
+    earlier7d,
+    earlier30d,
+    windowToday: today,
+    window7d: [...today, ...earlier7d],
+    window30d: [...today, ...earlier7d, ...earlier30d],
+    all,
+  };
+}
+
 function normalizeTask(row: Record<string, unknown>): TaskItem {
   const { fields, shape, waitingMeta } = parseKitJson(row.kit_json);
   const sent_at = cleanStr(row.sent_at) || waitingMeta?.sent_at || undefined;
@@ -703,6 +958,9 @@ export function loadSnapshotCache(): KineticSnapshot | null {
     if (!parsed || typeof parsed !== 'object') return null;
     return {
       ...parsed,
+      tasks: Array.isArray(parsed.tasks)
+        ? parsed.tasks.map((tk) => ({ ...tk, status: normalizeTaskStatus(tk.status) }))
+        : [],
       waitingFor: normalizeWaitingForList(parsed.waitingFor),
       brainPark: normalizeBrainParkList(parsed.brainPark),
     };

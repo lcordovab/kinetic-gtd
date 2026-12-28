@@ -291,6 +291,89 @@ function doPost(e) {
       return jsonResponse({ status: "success", task_id: data.task_id });
     }
 
+    if (action === "REOPEN_TASK") {
+      var targetTaskId = String(data.task_id || "").trim();
+      var targetDate = String(data.date || "").trim();
+      var targetNotes = String(data.notes || "").trim();
+      var reopenedTask = false;
+      var removedLog = false;
+
+      if (targetTaskId && targetTaskId.toUpperCase() !== "MANUAL") {
+        var rtSheet = ss.getSheetByName("Tasks");
+        if (rtSheet) {
+          var rtData = rtSheet.getDataRange().getValues();
+          if (rtData.length > 1) {
+            var rtIdIndex = getHeaderIndex(rtData[0], "id");
+            var rtStatusIndex = getHeaderIndex(rtData[0], "status");
+            var rtUpdatedIndex = getHeaderIndex(rtData[0], "updated_at");
+            if (rtIdIndex !== -1 && rtStatusIndex !== -1) {
+              for (var ri = 1; ri < rtData.length; ri++) {
+                if (String(rtData[ri][rtIdIndex]).trim() === targetTaskId) {
+                  rtSheet.getRange(ri + 1, rtStatusIndex + 1).setValue("ACTIVE");
+                  if (rtUpdatedIndex !== -1) {
+                    rtSheet.getRange(ri + 1, rtUpdatedIndex + 1).setValue(nowIso);
+                  }
+                  reopenedTask = true;
+                  break;
+                }
+              }
+            }
+          }
+        }
+      }
+
+      var rwSheet = ss.getSheetByName("Wellness_Log");
+      if (rwSheet) {
+        var rwData = rwSheet.getDataRange().getValues();
+        if (rwData.length > 1) {
+          var rwHeaders = rwData[0];
+          var rwDateCol = getHeaderIndex(rwHeaders, "date");
+          var rwTaskCol = getHeaderIndex(rwHeaders, "task_id");
+          var rwActionCol = getHeaderIndex(rwHeaders, "action_type");
+          var rwNotesCol = getHeaderIndex(rwHeaders, "notes");
+          var completionTypes = {
+            COMPLETION: true,
+            COMPLETE: true,
+            COMPLETED: true,
+            DONE: true,
+            TASK_COMPLETE: true,
+            TASK_COMPLETED: true
+          };
+
+          for (var wr = rwData.length - 1; wr >= 1; wr--) {
+            var actionType = rwActionCol !== -1 ? String(rwData[wr][rwActionCol] || "").trim().toUpperCase() : "";
+            if (!completionTypes[actionType]) continue;
+
+            if (targetTaskId && targetTaskId.toUpperCase() !== "MANUAL") {
+              if (rwTaskCol !== -1 && String(rwData[wr][rwTaskCol] || "").trim() === targetTaskId) {
+                rwSheet.deleteRow(wr + 1);
+                removedLog = true;
+                break;
+              }
+            } else {
+              var rawDateVal = rwDateCol !== -1 ? normalizeCellValue(rwData[wr][rwDateCol]) : "";
+              var rowDateStr = String(rawDateVal || "").trim();
+              var rowNotesStr = rwNotesCol !== -1 ? String(rwData[wr][rwNotesCol] || "").trim() : "";
+              var dateMatches = Boolean(targetDate) && (rowDateStr === targetDate || rowDateStr.indexOf(targetDate) === 0);
+              var notesMatches = !targetNotes || rowNotesStr === targetNotes;
+              if (dateMatches && notesMatches) {
+                rwSheet.deleteRow(wr + 1);
+                removedLog = true;
+                break;
+              }
+            }
+          }
+        }
+      }
+
+      return jsonResponse({
+        status: "success",
+        task_id: targetTaskId,
+        reopened_task: reopenedTask,
+        removed_log: removedLog
+      });
+    }
+
     if (action === "ADD_BRAIN_PARK") {
       var bpSheet = ss.getSheetByName("Brain_Park");
       bpSheet.appendRow([nowIso, data.raw_text, data.lang_detected || "EN", "UNPROCESSED"]);

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, RefreshCw, Lock, Smartphone, ShieldAlert } from 'lucide-react';
+import { X, RefreshCw, Lock, Smartphone, ShieldAlert, History, ChevronRight } from 'lucide-react';
 import type { Lang, LocalPrefs, SyncState, VaultCredentials } from '../types/gtd';
 import { useI18n } from '../lib/i18n';
 import { maskEndpoint } from '../lib/vault';
@@ -10,6 +10,8 @@ interface SettingsModalProps {
   creds: VaultCredentials | null;
   syncState: SyncState;
   prefs: LocalPrefs;
+  completedCount: number;
+  onOpenCompleted: () => void;
   onUpdatePrefs: (patch: Partial<LocalPrefs>) => void;
   onSyncNow: () => void;
   onLockClear: () => void;
@@ -23,6 +25,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   creds,
   syncState,
   prefs,
+  completedCount,
+  onOpenCompleted,
   onUpdatePrefs,
   onSyncNow,
   onLockClear,
@@ -127,6 +131,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Completed History */}
+        <button
+          type="button"
+          onClick={onOpenCompleted}
+          className="w-full min-h-[52px] rounded-2xl bg-canvas border border-hairline hover:border-sage-border hover:bg-sage-bg/40 px-3.5 py-2.5 flex items-center justify-between gap-3 text-left transition-colors"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-sage-bg border border-sage-border text-sage-text flex items-center justify-center shrink-0">
+              <History className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-extrabold text-ink truncate">
+                {t('settings.completedHistory')}
+              </div>
+              <div className="text-[11px] text-ink-muted truncate">
+                {t('settings.completedHistorySub')}
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="px-2 py-0.5 rounded-full bg-sage-bg border border-sage-border text-sage-text text-[11px] font-bold tabular-nums">
+              {completedCount}
+            </span>
+            <ChevronRight className="w-4 h-4 text-ink-soft" />
+          </div>
+        </button>
 
         {/* Install Tip */}
         <div className="flex items-start gap-2 rounded-2xl bg-tealsoft-bg/60 border border-tealsoft-border p-3 text-xs text-tealsoft-text">
