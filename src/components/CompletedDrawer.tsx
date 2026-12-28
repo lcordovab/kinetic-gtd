@@ -19,6 +19,7 @@ import { getCompletedDisplayTitle } from '../lib/sheetsApi';
 interface CompletedDrawerProps {
   open: boolean;
   initialWindow?: CompletedWindow;
+  resetSeq?: number;
   history: GroupedCompletedHistory;
   nowMs: number;
   onClose: () => void;
@@ -137,7 +138,8 @@ function formatCompletedTimestamp(
 
 export const CompletedDrawer: React.FC<CompletedDrawerProps> = ({
   open,
-  initialWindow = '30d',
+  initialWindow = 'today',
+  resetSeq = 0,
   history,
   nowMs,
   onClose,
@@ -146,6 +148,7 @@ export const CompletedDrawer: React.FC<CompletedDrawerProps> = ({
   const { lang, t } = useI18n();
   const [selectedWindow, setSelectedWindow] = useState<CompletedWindow>(initialWindow);
   const prevOpenRef = useRef(false);
+  const prevResetSeqRef = useRef(resetSeq);
 
   useEffect(() => {
     if (open && !prevOpenRef.current) {
@@ -153,6 +156,13 @@ export const CompletedDrawer: React.FC<CompletedDrawerProps> = ({
     }
     prevOpenRef.current = open;
   }, [open, initialWindow]);
+
+  useEffect(() => {
+    if (resetSeq !== prevResetSeqRef.current) {
+      prevResetSeqRef.current = resetSeq;
+      setSelectedWindow('today');
+    }
+  }, [resetSeq]);
 
   useEffect(() => {
     if (!open) return;

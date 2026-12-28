@@ -63,23 +63,39 @@ export function getStorageKeys() {
   return { CACHE_KEY, QUEUE_KEY, PREFS_KEY };
 }
 
+function sanitizeLocalPrefs(raw: Record<string, unknown>): LocalPrefs {
+  // Never hydrate or persist a time window/horizon so the app always opens on Today.
+  const {
+    horizon: _ignoredHorizon,
+    wellnessWindow: _ignoredWellnessWindow,
+    completedWindow: _ignoredCompletedWindow,
+    activeWindow: _ignoredActiveWindow,
+    ...rest
+  } = raw;
+  const parsed = rest as Partial<LocalPrefs>;
+  return {
+    ...DEFAULT_PREFS,
+    ...parsed,
+    fairMeterWeights: {
+      ...DEFAULT_PREFS.fairMeterWeights,
+      ...(parsed.fairMeterWeights || {}),
+    },
+    installmentsPaid:
+      Array.isArray(parsed.installmentsPaid) && parsed.installmentsPaid.length === 3
+        ? (parsed.installmentsPaid.map(Boolean) as [boolean, boolean, boolean])
+        : DEFAULT_PREFS.installmentsPaid,
+  };
+}
+
 export function loadLocalPrefs(): LocalPrefs {
   try {
     const raw = localStorage.getItem(PREFS_KEY);
     if (!raw) return DEFAULT_PREFS;
-    const parsed = JSON.parse(raw) as Partial<LocalPrefs>;
-    return {
-      ...DEFAULT_PREFS,
-      ...parsed,
-      fairMeterWeights: {
-        ...DEFAULT_PREFS.fairMeterWeights,
-        ...(parsed.fairMeterWeights || {}),
-      },
-      installmentsPaid:
-        Array.isArray(parsed.installmentsPaid) && parsed.installmentsPaid.length === 3
-          ? (parsed.installmentsPaid.map(Boolean) as [boolean, boolean, boolean])
-          : DEFAULT_PREFS.installmentsPaid,
-    };
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return DEFAULT_PREFS;
+    }
+    return sanitizeLocalPrefs(parsed);
   } catch {
     return DEFAULT_PREFS;
   }
@@ -87,7 +103,8 @@ export function loadLocalPrefs(): LocalPrefs {
 
 export function saveLocalPrefs(prefs: LocalPrefs): void {
   try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+    const clean = sanitizeLocalPrefs(prefs as unknown as Record<string, unknown>);
+    localStorage.setItem(PREFS_KEY, JSON.stringify(clean));
   } catch {
     // Ignore storage quota errors
   }

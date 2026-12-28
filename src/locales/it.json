@@ -228,7 +228,36 @@
       "sys_3": "Prenotato controllo specialistico",
       "sys_4": "Rispettato limite di 3 progetti senza colpa"
     },
-    "plugMins": "Chiudi {{mins}}m"
+    "plugMins": "Chiudi {{mins}}m",
+    "openTileAria": "Apri dettaglio {{title}}"
+  },
+  "wellnessBreakdown": {
+    "prioritizingSub": "{{active}} / {{cap}} progetti attivi · {{window}}",
+    "prioritizingEmptyTitle": "Nessun progetto attivo ora",
+    "prioritizingEmptyBody": "Il tuo limite di 3 progetti è libero. Attiva un progetto in Limite quando sei pronto.",
+    "openGatekeeperBtn": "Apri Limite",
+    "windowActivityTitle": "Progressi · {{window}}",
+    "prioritizingWindowEmpty": "Nessuna voce di leva strategica registrata in {{window}}.",
+    "leaksSub": "{{count}} ad alto peso · €{{burn}}/sett · {{window}}",
+    "openLeaksTitle": "Perdite Pesanti Aperte",
+    "leaksBurnPill": "{{count}} · €{{burn}}/sett",
+    "leaksEmptyTitle": "Zero perdite di energia aperte",
+    "leaksRefundedTitle": "Energia Rimborsata · {{window}}",
+    "leaksWindowEmpty": "Nessun recupero di energia registrato in {{window}}. Chiudi una perdita qui sopra per iniziare.",
+    "simplifiedSub": "{{count}} semplificati · {{parked}} in pausa · {{wins}} successi ({{window}})",
+    "swapInGatekeeper": "Scambia",
+    "simplificationsTitle": "Semplificazioni · {{window}}",
+    "simplifiedEmptyTitle": "Nulla di semplificato ancora",
+    "simplifiedEmptyBody": "Semplifica un progetto in 1 azione immediata o parcheggia senza colpa le idee non urgenti.",
+    "simplifiedWindowEmpty": "Nessuna semplificazione registrata in {{window}}.",
+    "fulfillmentSub": "{{count}} momenti · {{pts}} pt in {{window}}",
+    "fulfillmentSubEmpty": "Nessun riposo o momento registrato in {{window}}",
+    "fulfillmentLogTitle": "Momenti Protetti · {{window}}",
+    "fulfillmentEmptyTitle": "Nessun momento in questo periodo",
+    "fulfillmentEmptyToday": "Fai una pausa senza colpa o registra un momento Senza Scopo qui sopra per proteggere l'equilibrio di oggi.",
+    "fulfillmentEmpty7d": "Nulla registrato negli ultimi 7 giorni. Registra una pausa o un momento Senza Scopo qui sopra, oppure guarda gli Ultimi 30 gg.",
+    "fulfillmentEmpty30d": "Nessuna voce di riposo o pienezza negli ultimi 30 giorni. Qui appaiono le pause senza penalità e i momenti Senza Scopo.",
+    "openFocusBtn": "Apri Focus & Calma"
   },
   "execute": {
     "title": "Esegui Ora",

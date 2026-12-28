@@ -208,6 +208,8 @@ export interface LocalPrefs {
 }
 
 export type CompletedWindow = 'today' | '7d' | '30d';
+export type WellnessWindow = CompletedWindow;
+export type WellnessTileKey = 'prioritizing' | 'simplified' | 'leaks' | 'fulfillment';
 export type CompletedSource = 'Tasks' | 'Wellness_Log' | 'Merged';
 
 export interface CompletedHistoryItem {

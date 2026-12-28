@@ -18,6 +18,7 @@ import type {
   VaultCredentials,
   WaitingForItem,
   WaitingMetadata,
+  WellnessTileKey,
 } from './types/gtd';
 import { I18nProvider, useI18n } from './lib/i18n';
 import {
@@ -32,6 +33,7 @@ import {
   extractTaskWaitingMetadata,
   fetchLiveSnapshot,
   flushQueue,
+  formatLocalDateStr,
   getActiveBrainParkItems,
   getActiveWaitingItems,
   getCompletedHistory,
@@ -52,6 +54,7 @@ import { BrainParkBar } from './components/BrainParkBar';
 import { BrainParkDrawer } from './components/BrainParkDrawer';
 import { WaitingForDrawer } from './components/WaitingForDrawer';
 import { CompletedDrawer } from './components/CompletedDrawer';
+import { WellnessTileDrawer } from './components/WellnessTileDrawer';
 import { BottomNav } from './components/BottomNav';
 import { SettingsModal } from './components/SettingsModal';
 import { WellnessView } from './views/WellnessView';
@@ -89,17 +92,51 @@ const CockpitShell: React.FC<{
   const [brainParkOpen, setBrainParkOpen] = useState(false);
   const [waitingOpen, setWaitingOpen] = useState(false);
   const [completedOpen, setCompletedOpen] = useState(false);
-  const [completedWindow, setCompletedWindow] = useState<CompletedWindow>('30d');
+  const [wellnessWindow, setWellnessWindow] = useState<CompletedWindow>('today');
+  const [completedWindow, setCompletedWindow] = useState<CompletedWindow>('today');
+  const [activeTileDrawer, setActiveTileDrawer] = useState<WellnessTileKey | null>(null);
+  const [windowResetSeq, setWindowResetSeq] = useState(0);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [pinnedTaskId, setPinnedTaskId] = useState<string | null>(null);
   const [openKitTaskId, setOpenKitTaskId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
+  const resetToToday = useCallback(() => {
+    setWellnessWindow('today');
+    setCompletedWindow('today');
+    setWindowResetSeq((n) => n + 1);
+    setNowMs(Date.now());
+  }, []);
+
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 60_000);
     return () => window.clearInterval(id);
   }, []);
+
+  // Always reopen on Today when the PWA returns from background or bfcache.
+  useEffect(() => {
+    let wasHidden = document.visibilityState === 'hidden';
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        wasHidden = true;
+      } else if (document.visibilityState === 'visible' && wasHidden) {
+        wasHidden = false;
+        resetToToday();
+      }
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        resetToToday();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pageshow', onPageShow);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pageshow', onPageShow);
+    };
+  }, [resetToToday]);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -175,6 +212,8 @@ const CockpitShell: React.FC<{
       setDemoMode(false);
       setSnapshot(loadSnapshotCache() ?? createEmptySnapshot());
       setSyncState('offline');
+      setActiveTileDrawer(null);
+      resetToToday();
       return 'ok';
     }
     const res = await fetchLiveSnapshot(newCreds);
@@ -185,6 +224,8 @@ const CockpitShell: React.FC<{
     setDemoMode(false);
     setSnapshot(res.snapshot);
     setSyncState('synced');
+    setActiveTileDrawer(null);
+    resetToToday();
     return 'ok';
   };
 
@@ -192,6 +233,9 @@ const CockpitShell: React.FC<{
     setDemoMode(true);
     setSnapshot(createDemoSnapshot());
     setSyncState('demo');
+    setActiveTileDrawer(null);
+    setCompletedOpen(false);
+    resetToToday();
     setActiveTab('wellness');
   };
 
@@ -206,13 +250,15 @@ const CockpitShell: React.FC<{
     setBrainParkOpen(false);
     setWaitingOpen(false);
     setCompletedOpen(false);
+    setActiveTileDrawer(null);
+    resetToToday();
     setActiveTab('wellness');
   };
 
   const handleLogWellness = useCallback(
     (actionType: string, qualTag: string, pts: number, notes: string, taskId = 'MANUAL') => {
       const now = new Date();
-      const dateStr = now.toISOString().split('T')[0];
+      const dateStr = formatLocalDateStr(now);
       const weekLabel = getIsoWeekLabel(now);
       commitSnapshot((prev) => ({
         ...prev,
@@ -568,6 +614,28 @@ const CockpitShell: React.FC<{
     () => getCompletedHistory(activeSnap, nowMs),
     [activeSnap, nowMs],
   );
+  const activeWindowCompletedCount =
+    wellnessWindow === 'today'
+      ? completedHistory.windowToday.length
+      : wellnessWindow === '7d'
+        ? completedHistory.window7d.length
+        : completedHistory.window30d.length;
+
+  const handleLogRestAction = () => {
+    handleLogWellness('REST', 'Peace Protected', 2, 'Zero-penalty rest');
+    showToast(t('wellness.restLogged'));
+  };
+
+  const handleLogFunAction = () => {
+    handleLogWellness('REST', 'Fulfillment Lived', 2, t('focus.funTitle'));
+    showToast(t('focus.funLogged'));
+  };
+
+  const handlePlugDrainAction = (task: TaskItem) => {
+    setPinnedTaskId(task.id);
+    setOpenKitTaskId(task.id);
+    setActiveTab('execute');
+  };
 
   // Show Unlock Vault when neither live credentials nor demo mode are active
   if (!creds && !demoMode) {
@@ -618,23 +686,20 @@ const CockpitShell: React.FC<{
             snapshot={activeSnap}
             rawEnergyPct={prefs.rawEnergyPct}
             weights={prefs.fairMeterWeights}
-            completedCount={completedHistory.window30d.length}
+            horizon={wellnessWindow}
+            nowMs={nowMs}
+            completedCount={activeWindowCompletedCount}
+            onChangeHorizon={setWellnessWindow}
             onOpenCompleted={(win) => {
               setCompletedWindow(win);
               setCompletedOpen(true);
             }}
+            onOpenTile={setActiveTileDrawer}
             onUpdateWeights={(fairMeterWeights: FairMeterWeights) =>
               onUpdatePrefs({ fairMeterWeights })
             }
-            onLogRest={() => {
-              handleLogWellness('REST', 'Peace Protected', 2, 'Zero-penalty rest');
-              showToast(t('wellness.restLogged'));
-            }}
-            onPlugDrain={(task) => {
-              setPinnedTaskId(task.id);
-              setOpenKitTaskId(task.id);
-              setActiveTab('execute');
-            }}
+            onLogRest={handleLogRestAction}
+            onPlugDrain={handlePlugDrainAction}
           />
         )}
 
@@ -735,10 +800,30 @@ const CockpitShell: React.FC<{
       <CompletedDrawer
         open={completedOpen}
         initialWindow={completedWindow}
+        resetSeq={windowResetSeq}
         history={completedHistory}
         nowMs={nowMs}
         onClose={() => setCompletedOpen(false)}
         onReopen={handleReopenCompleted}
+      />
+
+      {/* Wellness Tile Breakdown Drawer */}
+      <WellnessTileDrawer
+        tile={activeTileDrawer}
+        initialWindow={wellnessWindow}
+        resetSeq={windowResetSeq}
+        snapshot={activeSnap}
+        rawEnergyPct={prefs.rawEnergyPct}
+        nowMs={nowMs}
+        onClose={() => setActiveTileDrawer(null)}
+        onPlugDrain={handlePlugDrainAction}
+        onSimplifyProject={handleSimplifyProject}
+        onActivateProject={handleActivateProject}
+        onLogRest={handleLogRestAction}
+        onLogFun={handleLogFunAction}
+        onOpenGatekeeper={() => setActiveTab('gatekeeper')}
+        onOpenFocus={() => setActiveTab('focus')}
+        onToast={showToast}
       />
 
       {/* Settings Modal */}
@@ -748,10 +833,10 @@ const CockpitShell: React.FC<{
         creds={demoMode ? null : creds}
         syncState={demoMode ? 'demo' : syncState}
         prefs={prefs}
-        completedCount={completedHistory.window30d.length}
+        completedCount={completedHistory.windowToday.length}
         onOpenCompleted={() => {
           setSettingsOpen(false);
-          setCompletedWindow('30d');
+          setCompletedWindow('today');
           setCompletedOpen(true);
         }}
         onUpdatePrefs={onUpdatePrefs}

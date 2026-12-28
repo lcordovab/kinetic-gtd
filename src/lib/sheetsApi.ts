@@ -3,6 +3,7 @@ import type {
   BrainParkItem,
   BrainParkStatus,
   CompletedHistoryItem,
+  CompletedWindow,
   ConfigRadarItem,
   DraftCreatedFlag,
   EnergyLevel,
@@ -546,6 +547,99 @@ export function isWellnessCompletionEntry(
   entry: Pick<WellnessLogItem, 'action_type'>,
 ): boolean {
   return WELLNESS_COMPLETION_ACTIONS.has(String(entry.action_type ?? '').trim().toUpperCase());
+}
+
+const WELLNESS_SIMPLIFICATION_ACTIONS = new Set([
+  'SIMPLIFY',
+  'SIMPLIFICATION',
+  'SIMPLIFIED',
+]);
+
+export function isWellnessSimplificationEntry(
+  entry: Pick<WellnessLogItem, 'action_type'>,
+): boolean {
+  return WELLNESS_SIMPLIFICATION_ACTIONS.has(String(entry.action_type ?? '').trim().toUpperCase());
+}
+
+export function isWellnessFulfillmentEntry(
+  entry: Pick<WellnessLogItem, 'action_type' | 'qual_tag'>,
+): boolean {
+  const tag = String(entry.qual_tag ?? '').trim().toLowerCase();
+  const action = String(entry.action_type ?? '').trim().toUpperCase();
+  return tag.includes('fulfill') || action === 'REST';
+}
+
+export function isWellnessEnergyEntry(
+  entry: Pick<WellnessLogItem, 'qual_tag'>,
+): boolean {
+  return String(entry.qual_tag ?? '').trim().toLowerCase().includes('energy');
+}
+
+export function formatLocalDateStr(d: Date = new Date()): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function isTimestampInWindow(
+  ms: number,
+  window: CompletedWindow,
+  nowMs: number = Date.now(),
+): boolean {
+  const nowDate = new Date(nowMs);
+  const startOfTodayMs = new Date(
+    nowDate.getFullYear(),
+    nowDate.getMonth(),
+    nowDate.getDate(),
+  ).getTime();
+  if (window === 'today') {
+    return ms >= startOfTodayMs;
+  }
+  if (window === '7d') {
+    return ms >= startOfTodayMs - 7 * 86_400_000;
+  }
+  return ms >= startOfTodayMs - 30 * 86_400_000 || ms === 0;
+}
+
+export function filterWellnessLogByWindow(
+  log: WellnessLogItem[],
+  window: CompletedWindow,
+  nowMs: number = Date.now(),
+): WellnessLogItem[] {
+  return log
+    .map((entry, idx) => ({ entry, idx, parsed: parseCompletedTimestamp(entry.date) }))
+    .filter(({ parsed }) => isTimestampInWindow(parsed.ms, window, nowMs))
+    .sort((a, b) => {
+      if (b.parsed.ms !== a.parsed.ms) return b.parsed.ms - a.parsed.ms;
+      return b.idx - a.idx;
+    })
+    .map(({ entry }) => entry);
+}
+
+export function isHighLeakTask(
+  task: Pick<TaskItem, 'status' | 'decay' | 'burn_rate_eur_wk'>,
+): boolean {
+  return task.status === 'ACTIVE' && (task.decay >= 4 || task.burn_rate_eur_wk >= 25);
+}
+
+export function sortHighLeakTasks(tasks: TaskItem[], prefersLow = false): TaskItem[] {
+  const isUnpaid = (tk: TaskItem) => /unpaid weight/i.test(tk.silent_decay_en);
+  const plugScore = (tk: TaskItem) =>
+    tk.burn_rate_eur_wk / Math.max(1, tk.time_mins || 5) +
+    (isUnpaid(tk) ? 3 : 0) +
+    (prefersLow && tk.energy === 'E-Low' ? 2 : 0);
+
+  return [...tasks].sort((a, b) => {
+    if (b.burn_rate_eur_wk !== a.burn_rate_eur_wk) {
+      return b.burn_rate_eur_wk - a.burn_rate_eur_wk;
+    }
+    const scoreDiff = plugScore(b) - plugScore(a);
+    if (Math.abs(scoreDiff) > 0.0001) return scoreDiff;
+    if (b.decay !== a.decay) return b.decay - a.decay;
+    if (a.time_mins !== b.time_mins) return a.time_mins - b.time_mins;
+    return b.days_open - a.days_open;
+  });
 }
 
 export function parseCompletedTimestamp(ts: unknown): { ms: number; hasExplicitTime: boolean } {

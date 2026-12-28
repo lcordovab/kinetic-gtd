@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   CheckCircle2,
+  ChevronRight,
   Coffee,
   Flame,
   History,
@@ -9,18 +10,34 @@ import {
   TrendingUp,
   Zap,
 } from 'lucide-react';
-import type { CompletedWindow, FairMeterWeights, KineticSnapshot, TaskItem } from '../types/gtd';
+import type {
+  CompletedWindow,
+  FairMeterWeights,
+  KineticSnapshot,
+  TaskItem,
+  WellnessTileKey,
+} from '../types/gtd';
 import { useI18n } from '../lib/i18n';
-import { getConfigValue, getTaskTitle } from '../lib/sheetsApi';
+import {
+  filterWellnessLogByWindow,
+  getConfigValue,
+  getTaskTitle,
+  isHighLeakTask,
+  isWellnessFulfillmentEntry,
+} from '../lib/sheetsApi';
 
-type Horizon = 'today' | '7d' | '30d';
+type Horizon = CompletedWindow;
 
 interface WellnessViewProps {
   snapshot: KineticSnapshot;
   rawEnergyPct: number;
   weights: FairMeterWeights;
+  horizon: CompletedWindow;
+  nowMs: number;
   completedCount: number;
+  onChangeHorizon: (window: CompletedWindow) => void;
   onOpenCompleted: (window: CompletedWindow) => void;
+  onOpenTile: (tile: WellnessTileKey) => void;
   onUpdateWeights: (w: FairMeterWeights) => void;
   onLogRest: () => void;
   onPlugDrain: (task: TaskItem) => void;
@@ -50,14 +67,17 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
   snapshot,
   rawEnergyPct,
   weights,
+  horizon,
+  nowMs,
   completedCount,
+  onChangeHorizon,
   onOpenCompleted,
+  onOpenTile,
   onUpdateWeights,
   onLogRest,
   onPlugDrain,
 }) => {
   const { lang, t } = useI18n();
-  const [horizon, setHorizon] = useState<Horizon>('30d');
   const [editingWeights, setEditingWeights] = useState(false);
 
   const projectCap = Number(getConfigValue(snapshot.configRadar, 'project_cap', '3')) || 3;
@@ -69,7 +89,7 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
   const parkedProjects = snapshot.projects.filter((p) => p.status === 'PARKED');
 
   const activeTasks = snapshot.tasks.filter((tk) => tk.status === 'ACTIVE');
-  const highLeakTasks = activeTasks.filter((tk) => tk.decay >= 4 || tk.burn_rate_eur_wk >= 25);
+  const highLeakTasks = activeTasks.filter((tk) => isHighLeakTask(tk));
   const totalWeeklyBurn = highLeakTasks.reduce((sum, tk) => sum + tk.burn_rate_eur_wk, 0);
 
   const topDrains = useMemo(() => {
@@ -96,17 +116,10 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
       .slice(0, 3);
   }, [activeTasks, holidayActive, rawEnergyPct]);
 
-  const filteredLog = useMemo(() => {
-    if (horizon === '30d') return snapshot.wellnessLog;
-    const now = Date.now();
-    const cutoffMs = horizon === 'today' ? 1.5 * 86400000 : 7 * 86400000;
-    const hits = snapshot.wellnessLog.filter((item) => {
-      const ts = Date.parse(item.date);
-      if (Number.isNaN(ts)) return true;
-      return now - ts <= cutoffMs;
-    });
-    return hits.length > 0 ? hits : snapshot.wellnessLog.slice(-1);
-  }, [snapshot.wellnessLog, horizon]);
+  const filteredLog = useMemo(
+    () => filterWellnessLogByWindow(snapshot.wellnessLog, horizon, nowMs),
+    [snapshot.wellnessLog, horizon, nowMs],
+  );
 
   const weightedScore = useMemo(() => {
     const multiplierFor = (tag: string): number => {
@@ -124,10 +137,10 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
   }, [filteredLog, weights]);
 
   const fulfillmentPts = useMemo(() => {
-    return snapshot.wellnessLog
-      .filter((w) => w.qual_tag.toLowerCase().includes('fulfill') || w.action_type === 'REST')
+    return filteredLog
+      .filter((w) => isWellnessFulfillmentEntry(w))
       .reduce((sum, w) => sum + w.impact_points, 0);
-  }, [snapshot.wellnessLog]);
+  }, [filteredLog]);
 
   const { weeklySeries, normalizedLog } = useMemo(() => {
     const now = new Date();
@@ -238,7 +251,8 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
             <button
               key={h}
               type="button"
-              onClick={() => setHorizon(h)}
+              onClick={() => onChangeHorizon(h)}
+              aria-pressed={horizon === h}
               className={`min-h-[44px] rounded-xl text-xs font-bold transition-colors ${
                 horizon === h ? 'bg-accent text-white shadow-sm' : 'text-ink-muted hover:text-ink'
               }`}
@@ -325,9 +339,15 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
 
       {/* 2x2 Pastel Status Matrix */}
       <section className="grid grid-cols-2 gap-2.5">
-        <div className="rounded-3xl bg-sage-bg border border-sage-border p-3.5 space-y-1">
-          <div className="text-[11px] font-bold uppercase tracking-wide text-sage-text">
-            {t('wellness.matrixPrioritizing')}
+        <button
+          type="button"
+          onClick={() => onOpenTile('prioritizing')}
+          aria-label={t('wellness.openTileAria', { title: t('wellness.matrixPrioritizing') })}
+          className="text-left rounded-3xl bg-sage-bg border border-sage-border p-3.5 space-y-1 transition-all hover:shadow-sm active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <div className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase tracking-wide text-sage-text">
+            <span className="truncate">{t('wellness.matrixPrioritizing')}</span>
+            <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-70" aria-hidden="true" />
           </div>
           <div className="text-2xl font-extrabold text-sage-text tabular-nums">
             {activeProjects.length}/{projectCap}
@@ -335,11 +355,17 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
           <div className="text-[11px] text-sage-text/85 leading-snug">
             {t('wellness.matrixPrioritizingSub', { active: activeProjects.length, cap: projectCap })}
           </div>
-        </div>
+        </button>
 
-        <div className="rounded-3xl bg-tealsoft-bg border border-tealsoft-border p-3.5 space-y-1">
-          <div className="text-[11px] font-bold uppercase tracking-wide text-tealsoft-text">
-            {t('wellness.matrixSimplified')}
+        <button
+          type="button"
+          onClick={() => onOpenTile('simplified')}
+          aria-label={t('wellness.openTileAria', { title: t('wellness.matrixSimplified') })}
+          className="text-left rounded-3xl bg-tealsoft-bg border border-tealsoft-border p-3.5 space-y-1 transition-all hover:shadow-sm active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <div className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase tracking-wide text-tealsoft-text">
+            <span className="truncate">{t('wellness.matrixSimplified')}</span>
+            <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-70" aria-hidden="true" />
           </div>
           <div className="text-2xl font-extrabold text-tealsoft-text tabular-nums">
             {simplifiedProjects.length + parkedProjects.length}
@@ -350,11 +376,17 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
               parked: parkedProjects.length,
             })}
           </div>
-        </div>
+        </button>
 
-        <div className="rounded-3xl bg-amberwarm-bg border border-amberwarm-border p-3.5 space-y-1">
-          <div className="text-[11px] font-bold uppercase tracking-wide text-amberwarm-text">
-            {t('wellness.matrixLeaks')}
+        <button
+          type="button"
+          onClick={() => onOpenTile('leaks')}
+          aria-label={t('wellness.openTileAria', { title: t('wellness.matrixLeaks') })}
+          className="text-left rounded-3xl bg-amberwarm-bg border border-amberwarm-border p-3.5 space-y-1 transition-all hover:shadow-sm active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <div className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase tracking-wide text-amberwarm-text">
+            <span className="truncate">{t('wellness.matrixLeaks')}</span>
+            <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-70" aria-hidden="true" />
           </div>
           <div className="text-2xl font-extrabold text-amberwarm-text tabular-nums">
             {highLeakTasks.length}
@@ -362,11 +394,17 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
           <div className="text-[11px] text-amberwarm-text/85 leading-snug">
             {t('wellness.matrixLeaksSub', { count: highLeakTasks.length, burn: totalWeeklyBurn })}
           </div>
-        </div>
+        </button>
 
-        <div className="rounded-3xl bg-indigosoft-bg border border-indigosoft-border p-3.5 space-y-1">
-          <div className="text-[11px] font-bold uppercase tracking-wide text-indigosoft-text">
-            {t('wellness.matrixFulfillment')}
+        <button
+          type="button"
+          onClick={() => onOpenTile('fulfillment')}
+          aria-label={t('wellness.openTileAria', { title: t('wellness.matrixFulfillment') })}
+          className="text-left rounded-3xl bg-indigosoft-bg border border-indigosoft-border p-3.5 space-y-1 transition-all hover:shadow-sm active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <div className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase tracking-wide text-indigosoft-text">
+            <span className="truncate">{t('wellness.matrixFulfillment')}</span>
+            <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-70" aria-hidden="true" />
           </div>
           <div className="text-2xl font-extrabold text-indigosoft-text tabular-nums">
             {fulfillmentPts}
@@ -374,7 +412,7 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
           <div className="text-[11px] text-indigosoft-text/85 leading-snug">
             {t('wellness.matrixFulfillmentSub', { pts: fulfillmentPts })}
           </div>
-        </div>
+        </button>
       </section>
 
       {/* Active Energy Drain Card */}

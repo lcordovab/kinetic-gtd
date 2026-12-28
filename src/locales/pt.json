@@ -228,7 +228,36 @@
       "sys_3": "Consulta especialista agendada",
       "sys_4": "Limite de 3 projetos mantido sem culpa"
     },
-    "plugMins": "Fechar {{mins}}m"
+    "plugMins": "Fechar {{mins}}m",
+    "openTileAria": "Abrir detalhe de {{title}}"
+  },
+  "wellnessBreakdown": {
+    "prioritizingSub": "{{active}} / {{cap}} projetos ativos · {{window}}",
+    "prioritizingEmptyTitle": "Nenhum projeto ativo agora",
+    "prioritizingEmptyBody": "Seu limite de 3 projetos está livre. Ative um projeto em Limite quando estiver pronto.",
+    "openGatekeeperBtn": "Abrir Limite",
+    "windowActivityTitle": "Progresso · {{window}}",
+    "prioritizingWindowEmpty": "Nenhum registro de alavanca estratégica em {{window}} ainda.",
+    "leaksSub": "{{count}} alto peso · €{{burn}}/sem · {{window}}",
+    "openLeaksTitle": "Vazamentos Pesados Abertos",
+    "leaksBurnPill": "{{count}} · €{{burn}}/sem",
+    "leaksEmptyTitle": "Zero vazamentos de energia abertos",
+    "leaksRefundedTitle": "Energia Recuperada · {{window}}",
+    "leaksWindowEmpty": "Nenhuma conquista de energia recuperada em {{window}} ainda. Feche um vazamento acima para começar.",
+    "simplifiedSub": "{{count}} simplificados · {{parked}} pausados · {{wins}} conquistas ({{window}})",
+    "swapInGatekeeper": "Trocar",
+    "simplificationsTitle": "Simplificações · {{window}}",
+    "simplifiedEmptyTitle": "Nada simplificado ainda",
+    "simplifiedEmptyBody": "Simplifique um projeto em 1 ação imediata ou pause ideias não urgentes sem culpa.",
+    "simplifiedWindowEmpty": "Nenhuma simplificação registrada em {{window}} ainda.",
+    "fulfillmentSub": "{{count}} momentos · {{pts}} pts em {{window}}",
+    "fulfillmentSubEmpty": "Nenhum descanso ou plenitude em {{window}} ainda",
+    "fulfillmentLogTitle": "Momentos Protegidos · {{window}}",
+    "fulfillmentEmptyTitle": "Sem momentos neste período",
+    "fulfillmentEmptyToday": "Faça uma pausa sem culpa ou registre uma âncora de Só Curtir acima para proteger o equilíbrio de hoje.",
+    "fulfillmentEmpty7d": "Nada registrado nos últimos 7 dias ainda. Registre um descanso ou Só Curtir acima, ou veja Últimos 30 dias.",
+    "fulfillmentEmpty30d": "Sem registros de descanso ou plenitude nos últimos 30 dias. Descansos sem penalidade e momentos de Só Curtir aparecem aqui.",
+    "openFocusBtn": "Abrir Foco e Calma"
   },
   "execute": {
     "title": "Executar Agora",

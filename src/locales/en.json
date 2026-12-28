@@ -228,7 +228,36 @@
       "sys_3": "Scheduled specialist check-in",
       "sys_4": "Held 3-Project Cap guilt-free"
     },
-    "plugMins": "Plug {{mins}}m"
+    "plugMins": "Plug {{mins}}m",
+    "openTileAria": "Open {{title}} breakdown"
+  },
+  "wellnessBreakdown": {
+    "prioritizingSub": "{{active}} / {{cap}} active projects · {{window}}",
+    "prioritizingEmptyTitle": "No active projects right now",
+    "prioritizingEmptyBody": "Your 3-Project Cap is clear. Activate a project in Gatekeeper whenever you're ready.",
+    "openGatekeeperBtn": "Open Gatekeeper",
+    "windowActivityTitle": "Progress · {{window}}",
+    "prioritizingWindowEmpty": "No project leverage entries logged in {{window}} yet.",
+    "leaksSub": "{{count}} high-drag · €{{burn}}/wk · {{window}}",
+    "openLeaksTitle": "Open High-Drag Leaks",
+    "leaksBurnPill": "{{count}} · €{{burn}}/wk",
+    "leaksEmptyTitle": "Zero open energy leaks",
+    "leaksRefundedTitle": "Energy Refunded · {{window}}",
+    "leaksWindowEmpty": "No energy-refunded wins logged in {{window}} yet. Plug one open leak above to start.",
+    "simplifiedSub": "{{count}} simplified · {{parked}} parked · {{wins}} wins ({{window}})",
+    "swapInGatekeeper": "Swap",
+    "simplificationsTitle": "Simplifications · {{window}}",
+    "simplifiedEmptyTitle": "Nothing simplified yet",
+    "simplifiedEmptyBody": "Simplify a project into 1 immediate action or park non-urgent ideas guilt-free.",
+    "simplifiedWindowEmpty": "No simplification wins logged in {{window}} yet.",
+    "fulfillmentSub": "{{count}} moments · {{pts}} pts in {{window}}",
+    "fulfillmentSubEmpty": "No rest or fulfillment logged in {{window}} yet",
+    "fulfillmentLogTitle": "Protected Moments · {{window}}",
+    "fulfillmentEmptyTitle": "No moments logged in this window",
+    "fulfillmentEmptyToday": "Take a guilt-free breather or log a Just for Fun anchor above to protect today's balance.",
+    "fulfillmentEmpty7d": "Nothing logged in the last 7 days yet. Log rest or a Just for Fun anchor above, or check Last 30 Days.",
+    "fulfillmentEmpty30d": "No rest or fulfillment entries recorded in the last 30 days. Zero-penalty rest and Just for Fun moments appear here.",
+    "openFocusBtn": "Open Focus & Calm"
   },
   "execute": {
     "title": "Execute Now",
