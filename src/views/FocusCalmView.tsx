@@ -22,7 +22,7 @@ interface FocusCalmViewProps {
   snapshot: KineticSnapshot;
   prefs: LocalPrefs;
   onUpdatePrefs: (patch: Partial<LocalPrefs>) => void;
-  onLogWellness: (actionType: string, qualTag: string, pts: number, notes: string) => void;
+  onLogWellness: (actionType: string, qualTag: string, pts: number, notes: string) => boolean | void;
   onJumpToELow: () => void;
   onToast: (msg: string) => void;
 }
@@ -78,8 +78,8 @@ export const FocusCalmView: React.FC<FocusCalmViewProps> = ({
       setBreathLeft((prev) => {
         if (prev <= 1) {
           setBreathActive(false);
-          onLogWellness('REST', 'Peace Protected', 1, '60s breathing reset');
-          onToast(t('focus.breathDone'));
+          const logged = onLogWellness('REST', 'Peace Protected', 1, '60s breathing reset');
+          onToast(logged === false ? t('wellness.alreadyLoggedRecently') : t('focus.breathDone'));
           return 60;
         }
         return prev - 1;
@@ -302,8 +302,8 @@ export const FocusCalmView: React.FC<FocusCalmViewProps> = ({
           <button
             type="button"
             onClick={() => {
-              onLogWellness('REST', 'Fulfillment Lived', 2, t('focus.funTitle'));
-              onToast(t('focus.funLogged'));
+              const logged = onLogWellness('FULFILLMENT', 'Fulfillment Lived', 2, t('focus.funTitle'));
+              onToast(logged === false ? t('wellness.alreadyLoggedRecently') : t('focus.funLogged'));
             }}
             className="min-h-[44px] px-3 rounded-xl bg-surface border border-indigosoft-border text-indigosoft-text text-[11px] font-bold shrink-0"
           >

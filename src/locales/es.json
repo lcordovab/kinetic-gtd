@@ -229,7 +229,9 @@
       "sys_4": "Tope de 3 proyectos mantenido sin culpa"
     },
     "plugMins": "Cerrar {{mins}}m",
-    "openTileAria": "Abrir detalle de {{title}}"
+    "openTileAria": "Abrir detalle de {{title}}",
+    "alreadyLoggedRecently": "Ya registrado en el último minuto",
+    "matrixSimplifiedSubWithAutopilot": "{{count}} simplificados · {{parked}} en pausa · {{autopilot}} piloto"
   },
   "wellnessBreakdown": {
     "prioritizingSub": "{{active}} / {{cap}} proyectos activos · {{window}}",
@@ -257,7 +259,13 @@
     "fulfillmentEmptyToday": "Toma un descanso sin culpa o registra un ancla de Solo Disfrutar arriba para cuidar el balance de hoy.",
     "fulfillmentEmpty7d": "Aún no hay registros en los últimos 7 días. Registra un descanso o Solo Disfrutar arriba, o mira Últimos 30 días.",
     "fulfillmentEmpty30d": "Sin registros de descanso o plenitud en los últimos 30 días. Aquí aparecen los descansos sin penalidad y momentos de Solo Disfrutar.",
-    "openFocusBtn": "Abrir Enfoque y Calma"
+    "openFocusBtn": "Abrir Enfoque y Calma",
+    "currentSnapshotBadge": "Foto Actual",
+    "snapshotHint": "Base vigente fuera del conteo de {{window}} abajo.",
+    "runningOnAutopilotSection": "En Piloto Automático",
+    "autopilotProjectBadge": "Piloto",
+    "autopilotRoutineBadge": "Rutina",
+    "simplifiedSubWithAutopilot": "{{count}} simplificados · {{parked}} en pausa · {{autopilot}} piloto · {{wins}} logros ({{window}})"
   },
   "execute": {
     "title": "Ejecutar Ahora",
@@ -359,7 +367,10 @@
     "scriptTemplateDirect": "Sí, puedo sacar {{req}} si pausamos {{trade}} por ahora. Confírmame qué va primero.",
     "scriptTemplateExec": "Puedo priorizar {{req}} dentro de capacidad. Esto requiere desplazar {{trade}}. Confirmemos el ajuste antes de empezar.",
     "scriptDefaultReq": "este nuevo pedido",
-    "scriptDefaultTrade": "la tarea de menor prioridad actual"
+    "scriptDefaultTrade": "la tarea de menor prioridad actual",
+    "autopilotSection": "En Piloto Automático",
+    "simplifyConfirmPrompt": "¿Reducir este proyecto a 1 tarea inmediata y pasarlo a Simplificados?",
+    "simplifyConfirmBtn": "Confirmar Simplificar"
   },
   "autopilot": {
     "title": "Piloto Automático",
@@ -463,7 +474,8 @@
         "cond": "Tras confirmar talla",
         "notes": "Idea para celebración especial"
       }
-    }
+    },
+    "careLoggedToast": "Cuidado diario cumplido — Paz Protegida (+1)"
   },
   "focus": {
     "title": "Enfoque y Calma",

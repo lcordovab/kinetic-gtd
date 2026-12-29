@@ -6,12 +6,16 @@ import {
   Flame,
   Layers,
   Minimize2,
+  Repeat,
   Sparkles,
   X,
   Zap,
 } from 'lucide-react';
 import type {
+  AutopilotItem,
+  CompletedHistoryItem,
   CompletedWindow,
+  GroupedCompletedHistory,
   KineticSnapshot,
   Lang,
   ProjectItem,
@@ -22,12 +26,17 @@ import type {
 import { useI18n } from '../lib/i18n';
 import {
   filterWellnessLogByWindow,
+  getActiveAutopilotItems,
+  getCompletedDisplayTitle,
   getConfigValue,
   getTaskTitle,
+  isAutopilotProjectStatus,
+  isCompletedLeakWin,
+  isCompletedPrioritizingWin,
   isHighLeakTask,
-  isWellnessEnergyEntry,
   isWellnessFulfillmentEntry,
   isWellnessSimplificationEntry,
+  parseAutopilotCounter,
   parseCompletedTimestamp,
   sortHighLeakTasks,
 } from '../lib/sheetsApi';
@@ -37,6 +46,7 @@ interface WellnessTileDrawerProps {
   initialWindow?: CompletedWindow;
   resetSeq?: number;
   snapshot: KineticSnapshot;
+  completedHistory: GroupedCompletedHistory;
   rawEnergyPct: number;
   nowMs: number;
   onClose: () => void;
@@ -57,13 +67,48 @@ const DATE_LOCALE_MAP: Record<Lang, string> = {
   PT: 'pt-BR',
 };
 
-function formatLogDate(
-  dateStr: string,
+const DEMO_AP_KEY_MAP: Record<string, { title: string; details: string }> = {
+  demo_ap_mobility: {
+    title: 'autopilot.itemTitles.dailyMobility',
+    details: 'autopilot.itemTitles.dailyMobilityDetails',
+  },
+  demo_ap_supp: {
+    title: 'autopilot.itemTitles.supplements',
+    details: 'autopilot.itemTitles.supplementsDetails',
+  },
+  demo_ap_care: {
+    title: 'autopilot.itemTitles.eveningCheck',
+    details: 'autopilot.itemTitles.eveningCheckDetails',
+  },
+  demo_ap_audio: {
+    title: 'autopilot.itemTitles.audioLibrary',
+    details: 'autopilot.itemTitles.audioLibraryDetails',
+  },
+  demo_ap_groceries: {
+    title: 'autopilot.itemTitles.groceriesMode',
+    details: 'autopilot.itemTitles.groceriesModeDetails',
+  },
+  demo_ap_clean: {
+    title: 'autopilot.itemTitles.sharedCleanCook',
+    details: 'autopilot.itemTitles.sharedCleanCookDetails',
+  },
+  demo_ap_bills: {
+    title: 'autopilot.itemTitles.utilityReview',
+    details: 'autopilot.itemTitles.utilityReviewDetails',
+  },
+  demo_ap_trip: {
+    title: 'autopilot.itemTitles.tripBooking',
+    details: 'autopilot.itemTitles.tripBookingDetails',
+  },
+};
+
+function formatTimeFromMs(
+  ms: number,
+  hasExplicitTime: boolean,
   lang: Lang,
   nowMs: number,
   t: (key: string, vars?: Record<string, string | number>) => string,
 ): string {
-  const { ms, hasExplicitTime } = parseCompletedTimestamp(dateStr);
   if (!ms || ms <= 0) return t('completed.timeUnknown');
 
   const nowDate = new Date(nowMs);
@@ -107,6 +152,16 @@ function formatLogDate(
   }
 }
 
+function formatLogDate(
+  dateStr: string,
+  lang: Lang,
+  nowMs: number,
+  t: (key: string, vars?: Record<string, string | number>) => string,
+): string {
+  const { ms, hasExplicitTime } = parseCompletedTimestamp(dateStr);
+  return formatTimeFromMs(ms, hasExplicitTime, lang, nowMs, t);
+}
+
 function getQualBadgeStyle(tag: string): { labelKey?: string; className: string } {
   const s = tag.toLowerCase();
   if (s.includes('energy')) {
@@ -145,7 +200,28 @@ function resolveLogNote(
   if (/^sys_[1-4]$/.test(entry.task_id)) {
     return t(`wellness.demoNotes.${entry.task_id}`);
   }
+  const apMapped = DEMO_AP_KEY_MAP[entry.task_id];
+  if (apMapped) {
+    return t(apMapped.title);
+  }
   return entry.notes?.trim() || entry.qual_tag?.trim() || entry.action_type;
+}
+
+function getAutopilotDisplayTitle(
+  item: AutopilotItem,
+  t: (key: string, vars?: Record<string, string | number>) => string,
+): string {
+  const mapped = DEMO_AP_KEY_MAP[item.id];
+  return mapped ? t(mapped.title) : item.title;
+}
+
+function formatAutopilotStatusPill(item: AutopilotItem): string {
+  const targetNum = parseAutopilotCounter(item.target_value);
+  const statusNum = parseAutopilotCounter(item.status_value);
+  if (targetNum !== null && targetNum > 0 && statusNum !== null) {
+    return `${Math.min(targetNum, statusNum)}/${targetNum}`;
+  }
+  return item.status_value || item.target_value || 'ON';
 }
 
 export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
@@ -153,6 +229,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
   initialWindow = 'today',
   resetSeq = 0,
   snapshot,
+  completedHistory,
   rawEnergyPct,
   nowMs,
   onClose,
@@ -167,12 +244,17 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
 }) => {
   const { lang, t } = useI18n();
   const [selectedWindow, setSelectedWindow] = useState<CompletedWindow>(initialWindow);
+  const [confirmSimplifyCode, setConfirmSimplifyCode] = useState<string | null>(null);
   const prevTileRef = useRef<WellnessTileKey | null>(null);
   const prevResetSeqRef = useRef<number>(resetSeq);
 
   useEffect(() => {
     if (tile && tile !== prevTileRef.current) {
       setSelectedWindow(initialWindow);
+      setConfirmSimplifyCode(null);
+    }
+    if (!tile) {
+      setConfirmSimplifyCode(null);
     }
     prevTileRef.current = tile;
   }, [tile, initialWindow]);
@@ -207,6 +289,14 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
     () => snapshot.projects.filter((p) => p.status === 'PARKED'),
     [snapshot.projects],
   );
+  const autopilotProjects = useMemo(
+    () => snapshot.projects.filter((p) => isAutopilotProjectStatus(p.status)),
+    [snapshot.projects],
+  );
+  const activeAutopilotItems = useMemo(
+    () => getActiveAutopilotItems(snapshot.autopilot),
+    [snapshot.autopilot],
+  );
 
   const highLeakTasks = useMemo(
     () =>
@@ -221,19 +311,6 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
     [highLeakTasks],
   );
 
-  const activeProjectCodes = useMemo(
-    () => new Set(activeProjects.map((p) => p.code.trim().toLowerCase())),
-    [activeProjects],
-  );
-
-  const taskById = useMemo(() => {
-    const map = new Map<string, TaskItem>();
-    for (const tk of snapshot.tasks) {
-      map.set(tk.id.trim().toLowerCase(), tk);
-    }
-    return map;
-  }, [snapshot.tasks]);
-
   const windowLogs = useMemo(
     () => ({
       today: filterWellnessLogByWindow(snapshot.wellnessLog, 'today', nowMs),
@@ -243,34 +320,53 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
     [snapshot.wellnessLog, nowMs],
   );
 
-  const isPrioritizingLogEntry = (entry: WellnessLogItem): boolean => {
-    const tag = entry.qual_tag.toLowerCase();
-    if (tag.includes('leverage') || tag.includes('strategic')) return true;
-    const linked = entry.task_id ? taskById.get(entry.task_id.trim().toLowerCase()) : undefined;
-    if (linked?.project_code && activeProjectCodes.has(linked.project_code.trim().toLowerCase())) {
-      return true;
-    }
-    return false;
-  };
+  const windowCompletedByTile = useMemo(
+    () => ({
+      prioritizing: {
+        today: completedHistory.windowToday.filter(isCompletedPrioritizingWin),
+        '7d': completedHistory.window7d.filter(isCompletedPrioritizingWin),
+        '30d': completedHistory.window30d.filter(isCompletedPrioritizingWin),
+      },
+      leaks: {
+        today: completedHistory.windowToday.filter(isCompletedLeakWin),
+        '7d': completedHistory.window7d.filter(isCompletedLeakWin),
+        '30d': completedHistory.window30d.filter(isCompletedLeakWin),
+      },
+    }),
+    [completedHistory],
+  );
 
-  const windowEntriesByTile = useMemo(() => {
-    const pick = (win: CompletedWindow): WellnessLogItem[] => {
-      const log = windowLogs[win];
-      if (tile === 'fulfillment') return log.filter(isWellnessFulfillmentEntry);
-      if (tile === 'simplified') return log.filter(isWellnessSimplificationEntry);
-      if (tile === 'leaks') return log.filter(isWellnessEnergyEntry);
-      return log.filter(isPrioritizingLogEntry);
-    };
-    return {
-      today: pick('today'),
-      '7d': pick('7d'),
-      '30d': pick('30d'),
-    };
-  }, [windowLogs, tile, taskById, activeProjectCodes]);
+  const windowLogEntriesByTile = useMemo(
+    () => ({
+      simplified: {
+        today: windowLogs.today.filter(isWellnessSimplificationEntry),
+        '7d': windowLogs['7d'].filter(isWellnessSimplificationEntry),
+        '30d': windowLogs['30d'].filter(isWellnessSimplificationEntry),
+      },
+      fulfillment: {
+        today: windowLogs.today.filter(isWellnessFulfillmentEntry),
+        '7d': windowLogs['7d'].filter(isWellnessFulfillmentEntry),
+        '30d': windowLogs['30d'].filter(isWellnessFulfillmentEntry),
+      },
+    }),
+    [windowLogs],
+  );
 
   if (!tile) return null;
 
-  const selectedLogEntries = windowEntriesByTile[selectedWindow];
+  const isCompletedTile = tile === 'prioritizing' || tile === 'leaks';
+  const selectedCompletedItems = isCompletedTile
+    ? windowCompletedByTile[tile][selectedWindow]
+    : [];
+  const selectedLogEntries = isCompletedTile
+    ? []
+    : windowLogEntriesByTile[tile][selectedWindow];
+
+  const getWindowCount = (win: CompletedWindow): number =>
+    isCompletedTile
+      ? windowCompletedByTile[tile][win].length
+      : windowLogEntriesByTile[tile][win].length;
+
   const fulfillmentWindowPts =
     tile === 'fulfillment'
       ? selectedLogEntries.reduce((sum, entry) => sum + entry.impact_points, 0)
@@ -282,6 +378,9 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
       : selectedWindow === '7d'
         ? t('completed.window7d')
         : t('completed.window30d');
+
+  const simplifiedSnapshotCount =
+    simplifiedProjects.length + parkedProjects.length + autopilotProjects.length;
 
   const theme =
     tile === 'prioritizing'
@@ -303,13 +402,22 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
             iconBox: 'bg-tealsoft-bg border-tealsoft-border text-tealsoft-text',
             pill: 'bg-tealsoft-bg border-tealsoft-border text-tealsoft-text',
             title: t('wellness.matrixSimplified'),
-            metric: String(simplifiedProjects.length + parkedProjects.length),
-            subtitle: t('wellnessBreakdown.simplifiedSub', {
-              count: simplifiedProjects.length,
-              parked: parkedProjects.length,
-              wins: selectedLogEntries.length,
-              window: windowLabel,
-            }),
+            metric: String(simplifiedSnapshotCount),
+            subtitle:
+              autopilotProjects.length > 0
+                ? t('wellnessBreakdown.simplifiedSubWithAutopilot', {
+                    count: simplifiedProjects.length,
+                    parked: parkedProjects.length,
+                    autopilot: autopilotProjects.length,
+                    wins: selectedLogEntries.length,
+                    window: windowLabel,
+                  })
+                : t('wellnessBreakdown.simplifiedSub', {
+                    count: simplifiedProjects.length,
+                    parked: parkedProjects.length,
+                    wins: selectedLogEntries.length,
+                    window: windowLabel,
+                  }),
           }
         : tile === 'leaks'
           ? {
@@ -341,9 +449,9 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
             };
 
   const windowTabs: { id: CompletedWindow; label: string; count: number }[] = [
-    { id: 'today', label: t('completed.windowToday'), count: windowEntriesByTile.today.length },
-    { id: '7d', label: t('completed.window7d'), count: windowEntriesByTile['7d'].length },
-    { id: '30d', label: t('completed.window30d'), count: windowEntriesByTile['30d'].length },
+    { id: 'today', label: t('completed.windowToday'), count: getWindowCount('today') },
+    { id: '7d', label: t('completed.window7d'), count: getWindowCount('7d') },
+    { id: '30d', label: t('completed.window30d'), count: getWindowCount('30d') },
   ];
 
   const findLinkedTask = (proj: ProjectItem): TaskItem | undefined => {
@@ -352,6 +460,76 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
       : undefined;
     if (byActiveId) return byActiveId;
     return snapshot.tasks.find((tk) => tk.project_code === proj.code && tk.status === 'ACTIVE');
+  };
+
+  const renderCompletedCard = (item: CompletedHistoryItem) => {
+    const title =
+      item.isDemoNote && item.taskId
+        ? t(`wellness.demoNotes.${item.taskId}`)
+        : getCompletedDisplayTitle(item, lang);
+    const tagStyle = item.qualTag ? getQualBadgeStyle(item.qualTag) : null;
+    const tagLabel = tagStyle?.labelKey ? t(tagStyle.labelKey) : item.qualTag;
+
+    return (
+      <article
+        key={item.key}
+        className="rounded-2xl bg-canvas border border-hairline p-3.5 space-y-2"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 flex-1 space-y-1">
+            <h3 className="text-sm font-extrabold text-ink leading-snug break-words">{title}</h3>
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted tabular-nums">
+              <span className="inline-flex items-center gap-1 font-medium">
+                <Clock className="w-3 h-3 text-ink-soft shrink-0" aria-hidden="true" />
+                <span>{formatTimeFromMs(item.completedAtMs, item.hasExplicitTime, lang, nowMs, t)}</span>
+              </span>
+              {item.context && (
+                <span className="px-2 py-0.5 rounded-full bg-surface border border-hairline font-semibold">
+                  {item.context}
+                </span>
+              )}
+              {item.projectCode && (
+                <span className="px-2 py-0.5 rounded-full bg-surface border border-hairline font-semibold">
+                  {item.projectCode}
+                </span>
+              )}
+              {item.weekLabel && (
+                <span className="px-2 py-0.5 rounded-full bg-surface border border-hairline font-semibold">
+                  {item.weekLabel}
+                </span>
+              )}
+            </div>
+          </div>
+          {item.impactPoints && item.impactPoints > 0 && (
+            <span
+              className={`shrink-0 px-2.5 py-0.5 rounded-full border text-[11px] font-bold tabular-nums ${
+                tagStyle?.className ?? 'bg-tealsoft-bg border-tealsoft-border text-tealsoft-text'
+              }`}
+            >
+              {t('completed.pointsDelta', { pts: item.impactPoints })}
+            </span>
+          )}
+        </div>
+        {(tagLabel || item.notes) && (
+          <div className="space-y-1.5">
+            {tagLabel && (
+              <div>
+                <span
+                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[10px] font-bold ${
+                    tagStyle?.className ?? 'bg-surface border-hairline text-ink-muted'
+                  }`}
+                >
+                  {tagLabel}
+                </span>
+              </div>
+            )}
+            {item.notes && (
+              <p className="text-xs text-ink-muted leading-snug break-words">{item.notes}</p>
+            )}
+          </div>
+        )}
+      </article>
+    );
   };
 
   const renderLogCard = (entry: WellnessLogItem, idx: number) => {
@@ -548,32 +726,61 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                             </div>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-2">
-                            {hasActiveTask && linkedTask && (
+                          {confirmSimplifyCode === proj.code ? (
+                            <div className="rounded-xl bg-tealsoft-bg border border-tealsoft-border p-2.5 space-y-2">
+                              <p className="text-[11px] font-bold text-tealsoft-text leading-snug">
+                                {t('gatekeeper.simplifyConfirmPrompt')}
+                              </p>
+                              <div className="grid grid-cols-2 gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmSimplifyCode(null)}
+                                  className="min-h-[40px] rounded-xl bg-surface border border-hairline text-xs font-semibold text-ink-muted"
+                                >
+                                  {t('common.cancel')}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onSimplifyProject(
+                                      proj,
+                                      linkedTask?.id ?? proj.active_task_id ?? 'NONE',
+                                    );
+                                    setConfirmSimplifyCode(null);
+                                    onToast(t('gatekeeper.simplifyDone'));
+                                  }}
+                                  className="min-h-[40px] rounded-xl bg-accent text-white text-xs font-bold flex items-center justify-center gap-1"
+                                >
+                                  <Minimize2 className="w-3.5 h-3.5 shrink-0" />
+                                  <span>{t('gatekeeper.simplifyConfirmBtn')}</span>
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex flex-wrap items-center gap-2">
+                              {hasActiveTask && linkedTask && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onClose();
+                                    onPlugDrain(linkedTask);
+                                  }}
+                                  className="flex-1 min-h-[44px] px-3 rounded-xl bg-accent hover:bg-accent-hover text-white text-xs font-bold flex items-center justify-center gap-1 whitespace-nowrap"
+                                >
+                                  <Zap className="w-3.5 h-3.5 shrink-0" />
+                                  <span>{t('wellness.plugMins', { mins: linkedTask.time_mins })}</span>
+                                </button>
+                              )}
                               <button
                                 type="button"
-                                onClick={() => {
-                                  onClose();
-                                  onPlugDrain(linkedTask);
-                                }}
-                                className="flex-1 min-h-[44px] px-3 rounded-xl bg-accent hover:bg-accent-hover text-white text-xs font-bold flex items-center justify-center gap-1 whitespace-nowrap"
+                                onClick={() => setConfirmSimplifyCode(proj.code)}
+                                className="flex-1 min-h-[44px] px-3 rounded-xl bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap"
                               >
-                                <Zap className="w-3.5 h-3.5 shrink-0" />
-                                <span>{t('wellness.plugMins', { mins: linkedTask.time_mins })}</span>
+                                <Minimize2 className="w-3.5 h-3.5 shrink-0" />
+                                <span>{t('gatekeeper.simplifyBtn')}</span>
                               </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onSimplifyProject(proj, linkedTask?.id ?? proj.active_task_id ?? 'NONE');
-                                onToast(t('gatekeeper.simplifyDone'));
-                              }}
-                              className="flex-1 min-h-[44px] px-3 rounded-xl bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap"
-                            >
-                              <Minimize2 className="w-3.5 h-3.5 shrink-0" />
-                              <span>{t('gatekeeper.simplifyBtn')}</span>
-                            </button>
-                          </div>
+                            </div>
+                          )}
                         </article>
                       );
                     })}
@@ -587,11 +794,13 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                     {t('wellnessBreakdown.windowActivityTitle', { window: windowLabel })}
                   </span>
                   <span className="px-2 py-0.5 rounded-full bg-sage-bg border border-sage-border text-sage-text text-[10px] font-bold tabular-nums">
-                    {selectedLogEntries.length}
+                    {selectedCompletedItems.length}
                   </span>
                 </div>
-                {selectedLogEntries.length > 0 ? (
-                  <div className="space-y-2">{selectedLogEntries.map(renderLogCard)}</div>
+                {selectedCompletedItems.length > 0 ? (
+                  <div className="space-y-2">
+                    {selectedCompletedItems.map(renderCompletedCard)}
+                  </div>
                 ) : (
                   <p className="text-xs text-ink-muted bg-canvas border border-hairline rounded-2xl px-3.5 py-3">
                     {t('wellnessBreakdown.prioritizingWindowEmpty', { window: windowLabel })}
@@ -692,11 +901,13 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                     {t('wellnessBreakdown.leaksRefundedTitle', { window: windowLabel })}
                   </span>
                   <span className="px-2 py-0.5 rounded-full bg-sage-bg border border-sage-border text-sage-text text-[10px] font-bold tabular-nums">
-                    {selectedLogEntries.length}
+                    {selectedCompletedItems.length}
                   </span>
                 </div>
-                {selectedLogEntries.length > 0 ? (
-                  <div className="space-y-2">{selectedLogEntries.map(renderLogCard)}</div>
+                {selectedCompletedItems.length > 0 ? (
+                  <div className="space-y-2">
+                    {selectedCompletedItems.map(renderCompletedCard)}
+                  </div>
                 ) : (
                   <p className="text-xs text-ink-muted bg-canvas border border-hairline rounded-2xl px-3.5 py-3">
                     {t('wellnessBreakdown.leaksWindowEmpty', { window: windowLabel })}
@@ -709,111 +920,204 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
           {/* SIMPLIFIED */}
           {tile === 'simplified' && (
             <>
-              {simplifiedProjects.length > 0 && (
-                <section className="space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-extrabold uppercase tracking-wide text-ink-muted">
-                      {t('gatekeeper.simplifiedSection')}
+              {(simplifiedProjects.length > 0 ||
+                parkedProjects.length > 0 ||
+                autopilotProjects.length > 0 ||
+                activeAutopilotItems.length > 0) && (
+                <div className="space-y-4">
+                  <div className="rounded-2xl bg-canvas border border-hairline px-3 py-2 flex items-start gap-2">
+                    <span className="shrink-0 mt-0.5 px-2 py-0.5 rounded-full bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text text-[10px] font-bold uppercase tracking-wide">
+                      {t('wellnessBreakdown.currentSnapshotBadge')}
                     </span>
-                    <span className="px-2 py-0.5 rounded-full bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text text-[10px] font-bold tabular-nums">
-                      {simplifiedProjects.length}
-                    </span>
+                    <p className="text-[11px] text-ink-muted leading-snug">
+                      {t('wellnessBreakdown.snapshotHint', { window: windowLabel })}
+                    </p>
                   </div>
-                  <div className="space-y-2">
-                    {simplifiedProjects.map((proj) => {
-                      const linkedTask = findLinkedTask(proj);
-                      const hasActiveTask = Boolean(linkedTask && linkedTask.status === 'ACTIVE');
-                      return (
-                        <article
-                          key={proj.code}
-                          className="rounded-2xl bg-tealsoft-bg/50 border border-tealsoft-border p-3.5 flex items-start justify-between gap-2.5"
-                        >
-                          <div className="min-w-0 flex-1 space-y-0.5">
-                            <div className="text-[10px] font-bold uppercase text-tealsoft-text">
-                              {proj.domain} · {proj.code}
-                            </div>
-                            <h3 className="text-sm font-extrabold text-ink leading-snug">
-                              {proj.title}
-                            </h3>
-                            {(proj.scratchpad_notes || proj.desired_outcome) && (
-                              <p className="text-xs text-tealsoft-text/90 leading-snug">
-                                {proj.scratchpad_notes || proj.desired_outcome}
-                              </p>
-                            )}
-                          </div>
-                          {hasActiveTask && linkedTask && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onClose();
-                                onPlugDrain(linkedTask);
-                              }}
-                              className="shrink-0 min-h-[44px] px-3 rounded-xl bg-accent hover:bg-accent-hover text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap"
-                            >
-                              <Zap className="w-3.5 h-3.5 shrink-0" />
-                              <span>{t('wellness.plugMins', { mins: linkedTask.time_mins })}</span>
-                            </button>
-                          )}
-                        </article>
-                      );
-                    })}
-                  </div>
-                </section>
-              )}
 
-              {parkedProjects.length > 0 && (
-                <section className="space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-extrabold uppercase tracking-wide text-ink-muted">
-                      {t('gatekeeper.parkedSection')}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full bg-surface border border-hairline text-ink-muted text-[10px] font-bold tabular-nums">
-                      {parkedProjects.length}
-                    </span>
-                  </div>
-                  <div className="space-y-2">
-                    {parkedProjects.map((proj) => {
-                      const atCap = activeProjects.length >= projectCap;
-                      return (
-                        <article
-                          key={proj.code}
-                          className="rounded-2xl bg-canvas border border-hairline p-3.5 flex items-start justify-between gap-2.5"
-                        >
-                          <div className="min-w-0 flex-1 space-y-0.5">
-                            <div className="text-[10px] font-bold uppercase text-ink-soft">
-                              {proj.domain} · {proj.code}
-                            </div>
-                            <h3 className="text-sm font-extrabold text-ink leading-snug">
-                              {proj.title}
-                            </h3>
-                            {(proj.desired_outcome || proj.scratchpad_notes) && (
-                              <p className="text-xs text-ink-muted leading-snug">
-                                {proj.desired_outcome || proj.scratchpad_notes}
-                              </p>
-                            )}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (atCap) {
-                                onClose();
-                                onOpenGatekeeper();
-                              } else {
-                                onActivateProject(proj.code);
-                                onToast(t('gatekeeper.swappedToast'));
-                              }
-                            }}
-                            className="shrink-0 min-h-[44px] px-3 rounded-xl bg-surface border border-hairline hover:border-accent/40 text-accent text-xs font-bold whitespace-nowrap"
+                  {simplifiedProjects.length > 0 && (
+                    <section className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-xs font-extrabold uppercase tracking-wide text-ink-muted truncate">
+                            {t('gatekeeper.simplifiedSection')}
+                          </span>
+                          <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-canvas border border-hairline text-[9px] font-bold uppercase text-ink-soft">
+                            {t('wellnessBreakdown.currentSnapshotBadge')}
+                          </span>
+                        </div>
+                        <span className="px-2 py-0.5 rounded-full bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text text-[10px] font-bold tabular-nums shrink-0">
+                          {simplifiedProjects.length}
+                        </span>
+                      </div>
+                      <div className="space-y-2">
+                        {simplifiedProjects.map((proj) => {
+                          const linkedTask = findLinkedTask(proj);
+                          const hasActiveTask = Boolean(linkedTask && linkedTask.status === 'ACTIVE');
+                          return (
+                            <article
+                              key={proj.code}
+                              className="rounded-2xl bg-tealsoft-bg/50 border border-tealsoft-border p-3.5 flex items-start justify-between gap-2.5"
+                            >
+                              <div className="min-w-0 flex-1 space-y-0.5">
+                                <div className="text-[10px] font-bold uppercase text-tealsoft-text">
+                                  {proj.domain} · {proj.code}
+                                </div>
+                                <h3 className="text-sm font-extrabold text-ink leading-snug">
+                                  {proj.title}
+                                </h3>
+                                {(proj.scratchpad_notes || proj.desired_outcome) && (
+                                  <p className="text-xs text-tealsoft-text/90 leading-snug">
+                                    {proj.scratchpad_notes || proj.desired_outcome}
+                                  </p>
+                                )}
+                              </div>
+                              {hasActiveTask && linkedTask && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onClose();
+                                    onPlugDrain(linkedTask);
+                                  }}
+                                  className="shrink-0 min-h-[44px] px-3 rounded-xl bg-accent hover:bg-accent-hover text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap"
+                                >
+                                  <Zap className="w-3.5 h-3.5 shrink-0" />
+                                  <span>{t('wellness.plugMins', { mins: linkedTask.time_mins })}</span>
+                                </button>
+                              )}
+                            </article>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  )}
+
+                  {parkedProjects.length > 0 && (
+                    <section className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-xs font-extrabold uppercase tracking-wide text-ink-muted truncate">
+                            {t('gatekeeper.parkedSection')}
+                          </span>
+                          <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-canvas border border-hairline text-[9px] font-bold uppercase text-ink-soft">
+                            {t('wellnessBreakdown.currentSnapshotBadge')}
+                          </span>
+                        </div>
+                        <span className="px-2 py-0.5 rounded-full bg-surface border border-hairline text-ink-muted text-[10px] font-bold tabular-nums shrink-0">
+                          {parkedProjects.length}
+                        </span>
+                      </div>
+                      <div className="space-y-2">
+                        {parkedProjects.map((proj) => {
+                          const atCap = activeProjects.length >= projectCap;
+                          return (
+                            <article
+                              key={proj.code}
+                              className="rounded-2xl bg-canvas border border-hairline p-3.5 flex items-start justify-between gap-2.5"
+                            >
+                              <div className="min-w-0 flex-1 space-y-0.5">
+                                <div className="text-[10px] font-bold uppercase text-ink-soft">
+                                  {proj.domain} · {proj.code}
+                                </div>
+                                <h3 className="text-sm font-extrabold text-ink leading-snug">
+                                  {proj.title}
+                                </h3>
+                                {(proj.desired_outcome || proj.scratchpad_notes) && (
+                                  <p className="text-xs text-ink-muted leading-snug">
+                                    {proj.desired_outcome || proj.scratchpad_notes}
+                                  </p>
+                                )}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (atCap) {
+                                    onClose();
+                                    onOpenGatekeeper();
+                                  } else {
+                                    onActivateProject(proj.code);
+                                    onToast(t('gatekeeper.swappedToast'));
+                                  }
+                                }}
+                                className="shrink-0 min-h-[44px] px-3 rounded-xl bg-surface border border-hairline hover:border-accent/40 text-accent text-xs font-bold whitespace-nowrap"
+                              >
+                                {atCap
+                                  ? t('wellnessBreakdown.swapInGatekeeper')
+                                  : t('gatekeeper.activateBtn')}
+                              </button>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  )}
+
+                  {(autopilotProjects.length > 0 || activeAutopilotItems.length > 0) && (
+                    <section className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <Repeat className="w-3.5 h-3.5 text-sage-text shrink-0" aria-hidden="true" />
+                          <span className="text-xs font-extrabold uppercase tracking-wide text-ink-muted truncate">
+                            {t('wellnessBreakdown.runningOnAutopilotSection')}
+                          </span>
+                          <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-canvas border border-hairline text-[9px] font-bold uppercase text-ink-soft">
+                            {t('wellnessBreakdown.currentSnapshotBadge')}
+                          </span>
+                        </div>
+                        <span className="px-2 py-0.5 rounded-full bg-sage-bg border border-sage-border text-sage-text text-[10px] font-bold tabular-nums shrink-0">
+                          {autopilotProjects.length + activeAutopilotItems.length}
+                        </span>
+                      </div>
+
+                      <div className="space-y-2">
+                        {autopilotProjects.map((proj) => (
+                          <article
+                            key={`ap-prj-${proj.code}`}
+                            className="rounded-2xl bg-sage-bg/50 border border-sage-border p-3.5 flex items-start justify-between gap-2.5"
                           >
-                            {atCap
-                              ? t('wellnessBreakdown.swapInGatekeeper')
-                              : t('gatekeeper.activateBtn')}
-                          </button>
-                        </article>
-                      );
-                    })}
-                  </div>
-                </section>
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div className="text-[10px] font-bold uppercase text-sage-text">
+                                {proj.domain} · {proj.code}
+                              </div>
+                              <h3 className="text-sm font-extrabold text-ink leading-snug">
+                                {proj.title}
+                              </h3>
+                              {(proj.scratchpad_notes || proj.desired_outcome) && (
+                                <p className="text-xs text-ink-muted leading-snug">
+                                  {proj.scratchpad_notes || proj.desired_outcome}
+                                </p>
+                              )}
+                            </div>
+                            <span className="shrink-0 px-2 py-0.5 rounded-full bg-surface border border-sage-border text-sage-text text-[10px] font-bold">
+                              {t('wellnessBreakdown.autopilotProjectBadge')}
+                            </span>
+                          </article>
+                        ))}
+
+                        {activeAutopilotItems.map((ap) => (
+                          <article
+                            key={`ap-item-${ap.id}`}
+                            className="rounded-2xl bg-canvas border border-hairline p-3 flex items-start justify-between gap-2.5"
+                          >
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div className="text-[10px] font-bold uppercase text-ink-soft">
+                                {[ap.category, ap.frequency].filter(Boolean).join(' · ') ||
+                                  t('wellnessBreakdown.autopilotRoutineBadge')}
+                              </div>
+                              <h3 className="text-xs font-extrabold text-ink leading-snug">
+                                {getAutopilotDisplayTitle(ap, t)}
+                              </h3>
+                            </div>
+                            <span className="shrink-0 px-2 py-0.5 rounded-full bg-surface border border-hairline text-ink-muted text-[10px] font-bold tabular-nums">
+                              {formatAutopilotStatusPill(ap)}
+                            </span>
+                          </article>
+                        ))}
+                      </div>
+                    </section>
+                  )}
+
+                  <div className="border-t border-hairline pt-1" />
+                </div>
               )}
 
               <section className="space-y-2.5">
@@ -827,7 +1131,10 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                 </div>
                 {selectedLogEntries.length > 0 ? (
                   <div className="space-y-2">{selectedLogEntries.map(renderLogCard)}</div>
-                ) : simplifiedProjects.length === 0 && parkedProjects.length === 0 ? (
+                ) : simplifiedProjects.length === 0 &&
+                  parkedProjects.length === 0 &&
+                  autopilotProjects.length === 0 &&
+                  activeAutopilotItems.length === 0 ? (
                   <div className="rounded-3xl bg-canvas border border-hairline p-5 text-center space-y-2">
                     <div className="text-sm font-extrabold text-ink">
                       {t('wellnessBreakdown.simplifiedEmptyTitle')}

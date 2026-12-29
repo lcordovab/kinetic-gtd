@@ -77,8 +77,21 @@ export function normalizeTaskStatus(val: unknown): TaskStatus {
 
 export function normalizeProjectStatus(val: unknown): ProjectStatus {
   const s = String(val ?? '').trim().toUpperCase();
-  if (s === 'PARKED' || s === 'COMPLETED' || s === 'SIMPLIFIED') return s;
+  if (
+    s === 'PARKED' ||
+    s === 'COMPLETED' ||
+    s === 'SIMPLIFIED' ||
+    s === 'AUTOPILOT' ||
+    s === 'GRADUATED'
+  ) {
+    return s;
+  }
   return 'ACTIVE';
+}
+
+export function isAutopilotProjectStatus(status: ProjectStatus | string): boolean {
+  const s = String(status ?? '').trim().toUpperCase();
+  return s === 'AUTOPILOT' || s === 'GRADUATED';
 }
 
 export function normalizeWaitingStatus(val: unknown): WaitingStatus {
@@ -534,6 +547,60 @@ export function getActiveWaitingItems(
   };
 }
 
+export function parseAutopilotCounter(val: string): number | null {
+  const match = String(val ?? '').match(/\d+/);
+  return match ? Number(match[0]) : null;
+}
+
+export function isDailyCareAutopilotItem(
+  item: Pick<AutopilotItem, 'category' | 'frequency' | 'title'>,
+): boolean {
+  const haystack = `${item.category ?? ''} ${item.title ?? ''}`.toLowerCase();
+  return (
+    haystack.includes('health floor') ||
+    haystack.includes('couple care') ||
+    haystack.includes('health') ||
+    haystack.includes('care') ||
+    haystack.includes('couple') ||
+    haystack.includes('salud') ||
+    haystack.includes('salute') ||
+    haystack.includes('saúde') ||
+    haystack.includes('saude') ||
+    haystack.includes('pareja') ||
+    haystack.includes('coppia') ||
+    haystack.includes('casal')
+  );
+}
+
+export function isAutopilotTargetReached(statusValue: string, targetValue: string): boolean {
+  const statusUpper = String(statusValue ?? '').trim().toUpperCase();
+  if (
+    statusUpper === 'DONE' ||
+    statusUpper === 'COMPLETED' ||
+    statusUpper === 'YES' ||
+    statusUpper === 'TRUE'
+  ) {
+    return true;
+  }
+  const targetNum = parseAutopilotCounter(targetValue);
+  const statusNum = parseAutopilotCounter(statusValue);
+  if (targetNum !== null && targetNum > 0 && statusNum !== null) {
+    return statusNum >= targetNum;
+  }
+  const targetUpper = String(targetValue ?? '').trim().toUpperCase();
+  return Boolean(statusUpper) && Boolean(targetUpper) && statusUpper === targetUpper;
+}
+
+const INACTIVE_AUTOPILOT_STATUSES = new Set(['ARCHIVED', 'DISABLED', 'INACTIVE', 'PAUSED']);
+
+export function getActiveAutopilotItems(items: AutopilotItem[]): AutopilotItem[] {
+  return (items ?? []).filter((item) => {
+    if (!cleanStr(item.title)) return false;
+    const statusUpper = cleanStr(item.status_value).toUpperCase();
+    return !INACTIVE_AUTOPILOT_STATUSES.has(statusUpper);
+  });
+}
+
 const WELLNESS_COMPLETION_ACTIONS = new Set([
   'COMPLETION',
   'COMPLETE',
@@ -561,12 +628,34 @@ export function isWellnessSimplificationEntry(
   return WELLNESS_SIMPLIFICATION_ACTIONS.has(String(entry.action_type ?? '').trim().toUpperCase());
 }
 
+const WELLNESS_AUTOPILOT_ACTIONS = new Set([
+  'AUTOPILOT',
+  'AUTOPILOT_WIN',
+]);
+
+export function isWellnessAutopilotEntry(
+  entry: Pick<WellnessLogItem, 'action_type'>,
+): boolean {
+  return WELLNESS_AUTOPILOT_ACTIONS.has(String(entry.action_type ?? '').trim().toUpperCase());
+}
+
 export function isWellnessFulfillmentEntry(
   entry: Pick<WellnessLogItem, 'action_type' | 'qual_tag'>,
 ): boolean {
-  const tag = String(entry.qual_tag ?? '').trim().toLowerCase();
+  if (isWellnessCompletionEntry(entry) || isWellnessSimplificationEntry(entry)) {
+    return false;
+  }
   const action = String(entry.action_type ?? '').trim().toUpperCase();
-  return tag.includes('fulfill') || action === 'REST';
+  if (
+    action === 'REST' ||
+    action === 'FULFILLMENT' ||
+    action === 'JOY' ||
+    isWellnessAutopilotEntry(entry)
+  ) {
+    return true;
+  }
+  const tag = String(entry.qual_tag ?? '').trim().toLowerCase();
+  return tag.includes('fulfill');
 }
 
 export function isWellnessEnergyEntry(
@@ -580,6 +669,151 @@ export function formatLocalDateStr(d: Date = new Date()): string {
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
+}
+
+export function getWellnessEntryLocalDateStr(dateStr: string): string {
+  const cleaned = String(dateStr ?? '').trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(cleaned)) return cleaned;
+  const parsed = parseCompletedTimestamp(cleaned);
+  if (parsed.ms > 0) return formatLocalDateStr(new Date(parsed.ms));
+  return '';
+}
+
+export function normalizeSimplifyNote(notes: string): string {
+  return String(notes ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[→—–]+/g, '->')
+    .replace(/\s*->\s*/g, ' -> ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isRealRefId(rawId: string): boolean {
+  const upper = cleanStr(rawId).toUpperCase();
+  return Boolean(upper) && upper !== 'MANUAL' && upper !== 'NONE';
+}
+
+export function hasSimplifyLogForDay(
+  log: WellnessLogItem[],
+  projectCode: string,
+  notes: string,
+  localDateStr: string,
+): boolean {
+  const targetDay = cleanStr(localDateStr);
+  if (!targetDay) return false;
+  const normCode = isRealRefId(projectCode) ? cleanStr(projectCode).toLowerCase() : '';
+  const normNote = normalizeSimplifyNote(notes);
+  if (!normCode && !normNote) return false;
+
+  return (log ?? []).some((entry) => {
+    if (!isWellnessSimplificationEntry(entry)) return false;
+    if (getWellnessEntryLocalDateStr(entry.date) !== targetDay) return false;
+    const entryCode = isRealRefId(entry.task_id) ? cleanStr(entry.task_id).toLowerCase() : '';
+    if (normCode && entryCode && entryCode === normCode) return true;
+    const entryNote = normalizeSimplifyNote(entry.notes);
+    if (normNote && entryNote && entryNote === normNote) return true;
+    return false;
+  });
+}
+
+export function hasAutopilotLogForDay(
+  log: WellnessLogItem[],
+  autopilotId: string,
+  localDateStr: string,
+): boolean {
+  const targetDay = cleanStr(localDateStr);
+  const normId = isRealRefId(autopilotId) ? cleanStr(autopilotId).toLowerCase() : '';
+  if (!targetDay || !normId) return false;
+
+  return (log ?? []).some((entry) => {
+    if (!isWellnessAutopilotEntry(entry)) return false;
+    if (getWellnessEntryLocalDateStr(entry.date) !== targetDay) return false;
+    return cleanStr(entry.task_id).toLowerCase() === normId;
+  });
+}
+
+export function dedupeWellnessLog(log: WellnessLogItem[]): WellnessLogItem[] {
+  const sorted = (log ?? [])
+    .map((entry, idx) => ({ entry, idx, parsed: parseCompletedTimestamp(entry.date) }))
+    .sort((a, b) => {
+      if (b.parsed.ms !== a.parsed.ms) return b.parsed.ms - a.parsed.ms;
+      return b.idx - a.idx;
+    });
+
+  const seenSimplifyKeys = new Set<string>();
+  const seenAutopilotKeys = new Set<string>();
+  const result: WellnessLogItem[] = [];
+
+  for (const { entry } of sorted) {
+    const dayKey = getWellnessEntryLocalDateStr(entry.date) || 'unknown';
+
+    if (isWellnessSimplificationEntry(entry)) {
+      const idKey = isRealRefId(entry.task_id)
+        ? `simplify:id:${dayKey}::${cleanStr(entry.task_id).toLowerCase()}`
+        : '';
+      const normNote = normalizeSimplifyNote(entry.notes);
+      const noteKey = normNote ? `simplify:note:${dayKey}::${normNote}` : '';
+      if ((idKey && seenSimplifyKeys.has(idKey)) || (noteKey && seenSimplifyKeys.has(noteKey))) {
+        if (idKey) seenSimplifyKeys.add(idKey);
+        if (noteKey) seenSimplifyKeys.add(noteKey);
+        continue;
+      }
+      if (idKey) seenSimplifyKeys.add(idKey);
+      if (noteKey) seenSimplifyKeys.add(noteKey);
+      result.push(entry);
+      continue;
+    }
+
+    if (isWellnessAutopilotEntry(entry)) {
+      const idKey = isRealRefId(entry.task_id)
+        ? `autopilot:id:${dayKey}::${cleanStr(entry.task_id).toLowerCase()}`
+        : '';
+      const normNote = normalizeSimplifyNote(entry.notes);
+      const noteKey = !idKey && normNote ? `autopilot:note:${dayKey}::${normNote}` : '';
+      if ((idKey && seenAutopilotKeys.has(idKey)) || (noteKey && seenAutopilotKeys.has(noteKey))) {
+        continue;
+      }
+      if (idKey) seenAutopilotKeys.add(idKey);
+      if (noteKey) seenAutopilotKeys.add(noteKey);
+      result.push(entry);
+      continue;
+    }
+
+    result.push(entry);
+  }
+
+  return result;
+}
+
+export const WELLNESS_DEBOUNCE_WINDOW_MS = 60_000;
+
+export function isRestOrFulfillmentAction(actionType: string): boolean {
+  const s = String(actionType ?? '').trim().toUpperCase();
+  return s === 'REST' || s === 'FULFILLMENT' || s === 'JOY';
+}
+
+export function getWellnessDebounceKey(actionType: string, notes: string): string {
+  const action = String(actionType ?? '').trim().toUpperCase();
+  const normNotes = normalizeSimplifyNote(notes);
+  return `${action}::${normNotes}`;
+}
+
+export function shouldDebounceWellnessLog(
+  recentMap: Map<string, number>,
+  actionType: string,
+  notes: string,
+  nowMs: number = Date.now(),
+  windowMs: number = WELLNESS_DEBOUNCE_WINDOW_MS,
+): boolean {
+  if (!isRestOrFulfillmentAction(actionType)) return false;
+  const key = getWellnessDebounceKey(actionType, notes);
+  const lastMs = recentMap.get(key);
+  if (lastMs !== undefined && nowMs - lastMs < windowMs) {
+    return true;
+  }
+  recentMap.set(key, nowMs);
+  return false;
 }
 
 export function isTimestampInWindow(
@@ -607,20 +841,44 @@ export function filterWellnessLogByWindow(
   window: CompletedWindow,
   nowMs: number = Date.now(),
 ): WellnessLogItem[] {
-  return log
-    .map((entry, idx) => ({ entry, idx, parsed: parseCompletedTimestamp(entry.date) }))
-    .filter(({ parsed }) => isTimestampInWindow(parsed.ms, window, nowMs))
-    .sort((a, b) => {
-      if (b.parsed.ms !== a.parsed.ms) return b.parsed.ms - a.parsed.ms;
-      return b.idx - a.idx;
-    })
-    .map(({ entry }) => entry);
+  const inWindow = (log ?? []).filter((entry) => {
+    const parsed = parseCompletedTimestamp(entry.date);
+    return isTimestampInWindow(parsed.ms, window, nowMs);
+  });
+  return dedupeWellnessLog(inWindow);
 }
 
 export function isHighLeakTask(
-  task: Pick<TaskItem, 'status' | 'decay' | 'burn_rate_eur_wk'>,
+  task: Pick<TaskItem, 'status' | 'decay' | 'burn_rate_eur_wk' | 'energy'> &
+    Partial<Pick<TaskItem, 'rawDecay'>>,
 ): boolean {
-  return task.status === 'ACTIVE' && (task.decay >= 4 || task.burn_rate_eur_wk >= 25);
+  if (normalizeTaskStatus(task.status) !== 'ACTIVE') return false;
+  if (normalizeEnergy(task.energy) === 'E-High') return false;
+  const isHighDecay =
+    task.decay >= 4 || String(task.rawDecay ?? '').trim().toUpperCase() === 'HD';
+  return isHighDecay || task.burn_rate_eur_wk >= 15;
+}
+
+export function isCompletedLeakWin(
+  item: Pick<CompletedHistoryItem, 'decay' | 'rawDecay' | 'burnRateEurWk' | 'qualTag' | 'energy'>,
+): boolean {
+  const tag = cleanStr(item.qualTag).toLowerCase();
+  if (tag.includes('energy') || tag.includes('peace')) return true;
+  if (item.energy && normalizeEnergy(item.energy) === 'E-High') return false;
+  const isHd =
+    (item.decay !== undefined && item.decay >= 4) ||
+    cleanStr(item.rawDecay).toUpperCase() === 'HD';
+  const hasBurn = (item.burnRateEurWk ?? 0) >= 15;
+  return isHd || hasBurn;
+}
+
+export function isCompletedPrioritizingWin(
+  item: Pick<CompletedHistoryItem, 'projectCode' | 'qualTag'>,
+): boolean {
+  const projectCode = cleanStr(item.projectCode).toUpperCase();
+  if (projectCode && projectCode !== 'NONE') return true;
+  const tag = cleanStr(item.qualTag).toLowerCase();
+  return tag.includes('leverage') || tag.includes('strategic');
 }
 
 export function sortHighLeakTasks(tasks: TaskItem[], prefersLow = false): TaskItem[] {
@@ -718,6 +976,10 @@ export function getCompletedHistory(
       qualTag: cleanStr(tk.qual_tag) || undefined,
       projectCode,
       context: cleanStr(tk.context) || undefined,
+      decay: tk.decay,
+      rawDecay: tk.rawDecay,
+      burnRateEurWk: tk.burn_rate_eur_wk,
+      energy: tk.energy,
     };
 
     const existing = deduped.get(key);
@@ -744,6 +1006,7 @@ export function getCompletedHistory(
         : undefined;
     const logNotes = cleanStr(entry.notes);
     const logQualTag = cleanStr(entry.qual_tag);
+    const logWeekLabel = cleanStr(entry.week_label) || undefined;
 
     const taskKey = `task:${normTaskId}`;
     if (isRealTaskId && deduped.has(taskKey)) {
@@ -764,6 +1027,7 @@ export function getCompletedHistory(
           qualTag: logQualTag || existing.qualTag,
           impactPoints: points ?? existing.impactPoints,
           notes: notesDiffersFromTitle ?? existing.notes,
+          weekLabel: logWeekLabel || existing.weekLabel,
           rawLogDate: entry.date,
           rawLogNotes: entry.notes,
           rawActionType: entry.action_type,
@@ -822,6 +1086,11 @@ export function getCompletedHistory(
       rawLogDate: entry.date,
       rawLogNotes: entry.notes,
       rawActionType: entry.action_type,
+      decay: linkedTask?.decay,
+      rawDecay: linkedTask?.rawDecay,
+      burnRateEurWk: linkedTask?.burn_rate_eur_wk,
+      energy: linkedTask?.energy,
+      weekLabel: logWeekLabel,
     };
 
     const existing = deduped.get(key);
@@ -1054,6 +1323,9 @@ export function loadSnapshotCache(): KineticSnapshot | null {
       ...parsed,
       tasks: Array.isArray(parsed.tasks)
         ? parsed.tasks.map((tk) => ({ ...tk, status: normalizeTaskStatus(tk.status) }))
+        : [],
+      projects: Array.isArray(parsed.projects)
+        ? parsed.projects.map((p) => ({ ...p, status: normalizeProjectStatus(p.status) }))
         : [],
       waitingFor: normalizeWaitingForList(parsed.waitingFor),
       brainPark: normalizeBrainParkList(parsed.brainPark),

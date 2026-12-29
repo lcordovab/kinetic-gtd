@@ -229,7 +229,9 @@
       "sys_4": "Held 3-Project Cap guilt-free"
     },
     "plugMins": "Plug {{mins}}m",
-    "openTileAria": "Open {{title}} breakdown"
+    "openTileAria": "Open {{title}} breakdown",
+    "alreadyLoggedRecently": "Already logged in the last minute",
+    "matrixSimplifiedSubWithAutopilot": "{{count}} simplified · {{parked}} parked · {{autopilot}} autopilot"
   },
   "wellnessBreakdown": {
     "prioritizingSub": "{{active}} / {{cap}} active projects · {{window}}",
@@ -257,7 +259,13 @@
     "fulfillmentEmptyToday": "Take a guilt-free breather or log a Just for Fun anchor above to protect today's balance.",
     "fulfillmentEmpty7d": "Nothing logged in the last 7 days yet. Log rest or a Just for Fun anchor above, or check Last 30 Days.",
     "fulfillmentEmpty30d": "No rest or fulfillment entries recorded in the last 30 days. Zero-penalty rest and Just for Fun moments appear here.",
-    "openFocusBtn": "Open Focus & Calm"
+    "openFocusBtn": "Open Focus & Calm",
+    "currentSnapshotBadge": "Current Snapshot",
+    "snapshotHint": "Ongoing baseline outside the {{window}} log count below.",
+    "runningOnAutopilotSection": "Running on Autopilot",
+    "autopilotProjectBadge": "Autopilot",
+    "autopilotRoutineBadge": "Routine",
+    "simplifiedSubWithAutopilot": "{{count}} simplified · {{parked}} parked · {{autopilot}} autopilot · {{wins}} wins ({{window}})"
   },
   "execute": {
     "title": "Execute Now",
@@ -359,7 +367,10 @@
     "scriptTemplateDirect": "Yes, I can deliver {{req}} if we pause {{trade}} for now. Please confirm which takes priority.",
     "scriptTemplateExec": "Happy to prioritize {{req}} within capacity. Given our active commitments, picking this up requires shifting {{trade}}. Confirming trade-off before I start.",
     "scriptDefaultReq": "this new request",
-    "scriptDefaultTrade": "our current lower-priority task"
+    "scriptDefaultTrade": "our current lower-priority task",
+    "autopilotSection": "Running on Autopilot",
+    "simplifyConfirmPrompt": "Collapse this project into 1 immediate task and move it to Simplified?",
+    "simplifyConfirmBtn": "Confirm Simplify"
   },
   "autopilot": {
     "title": "Autopilot",
@@ -463,7 +474,8 @@
         "cond": "After sizing confirmation",
         "notes": "Milestone gift idea"
       }
-    }
+    },
+    "careLoggedToast": "Daily care complete — Peace Protected (+1)"
   },
   "focus": {
     "title": "Focus & Calm",

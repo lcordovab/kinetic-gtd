@@ -559,15 +559,22 @@ function doPost(e) {
       var prjSheet = ss.getSheetByName("Projects");
       var pData = prjSheet.getDataRange().getValues();
       var pCodeCol = getHeaderIndex(pData[0], "code");
+      var pStatusCol = getHeaderIndex(pData[0], "status");
       var pTaskCol = getHeaderIndex(pData[0], "active_task_id");
+      var nextPrjStatus = String(data.status || "SIMPLIFIED").trim().toUpperCase();
 
       for (var p = 1; p < pData.length; p++) {
         if (String(pData[p][pCodeCol]) === String(data.project_code)) {
-          prjSheet.getRange(p + 1, pTaskCol + 1).setValue(data.active_task_id);
+          if (pTaskCol !== -1 && data.active_task_id !== undefined) {
+            prjSheet.getRange(p + 1, pTaskCol + 1).setValue(data.active_task_id);
+          }
+          if (pStatusCol !== -1) {
+            prjSheet.getRange(p + 1, pStatusCol + 1).setValue(nextPrjStatus || "SIMPLIFIED");
+          }
           break;
         }
       }
-      return jsonResponse({ status: "success" });
+      return jsonResponse({ status: "success", status_updated: nextPrjStatus || "SIMPLIFIED" });
     }
 
     if (action === "ACTIVATE_PROJECT") {

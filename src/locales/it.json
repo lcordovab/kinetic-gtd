@@ -229,7 +229,9 @@
       "sys_4": "Rispettato limite di 3 progetti senza colpa"
     },
     "plugMins": "Chiudi {{mins}}m",
-    "openTileAria": "Apri dettaglio {{title}}"
+    "openTileAria": "Apri dettaglio {{title}}",
+    "alreadyLoggedRecently": "Già registrato nell’ultimo minuto",
+    "matrixSimplifiedSubWithAutopilot": "{{count}} semplificati · {{parked}} in pausa · {{autopilot}} pilota"
   },
   "wellnessBreakdown": {
     "prioritizingSub": "{{active}} / {{cap}} progetti attivi · {{window}}",
@@ -257,7 +259,13 @@
     "fulfillmentEmptyToday": "Fai una pausa senza colpa o registra un momento Senza Scopo qui sopra per proteggere l'equilibrio di oggi.",
     "fulfillmentEmpty7d": "Nulla registrato negli ultimi 7 giorni. Registra una pausa o un momento Senza Scopo qui sopra, oppure guarda gli Ultimi 30 gg.",
     "fulfillmentEmpty30d": "Nessuna voce di riposo o pienezza negli ultimi 30 giorni. Qui appaiono le pause senza penalità e i momenti Senza Scopo.",
-    "openFocusBtn": "Apri Focus & Calma"
+    "openFocusBtn": "Apri Focus & Calma",
+    "currentSnapshotBadge": "Istantanea Attuale",
+    "snapshotHint": "Base attiva fuori dal conteggio {{window}} qui sotto.",
+    "runningOnAutopilotSection": "In Pilota Automatico",
+    "autopilotProjectBadge": "Autopilota",
+    "autopilotRoutineBadge": "Routine",
+    "simplifiedSubWithAutopilot": "{{count}} semplificati · {{parked}} in pausa · {{autopilot}} pilota · {{wins}} successi ({{window}})"
   },
   "execute": {
     "title": "Esegui Ora",
@@ -359,7 +367,10 @@
     "scriptTemplateDirect": "Sì, posso completare {{req}} se mettiamo in pausa {{trade}}. Confermami quale ha la priorità.",
     "scriptTemplateExec": "Disponibile a dare priorità a {{req}}. Vista la capacità attuale, questo richiede di spostare {{trade}}. Confermiamo il compromesso prima di iniziare?",
     "scriptDefaultReq": "questa nuova richiesta",
-    "scriptDefaultTrade": "l'attività meno urgente attuale"
+    "scriptDefaultTrade": "l'attività meno urgente attuale",
+    "autopilotSection": "In Pilota Automatico",
+    "simplifyConfirmPrompt": "Ridurre questo progetto a 1 azione immediata e spostarlo in Semplificati?",
+    "simplifyConfirmBtn": "Conferma Semplifica"
   },
   "autopilot": {
     "title": "Pilota Automatico",
@@ -463,7 +474,8 @@
         "cond": "Dopo conferma misura",
         "notes": "Idea regalo per traguardo"
       }
-    }
+    },
+    "careLoggedToast": "Cura quotidiana completata — Pace Protetta (+1)"
   },
   "focus": {
     "title": "Focus & Calma",

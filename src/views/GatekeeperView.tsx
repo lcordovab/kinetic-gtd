@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import type { KineticSnapshot, ProjectItem } from '../types/gtd';
 import { useI18n } from '../lib/i18n';
-import { getConfigValue, getTaskTitle } from '../lib/sheetsApi';
+import { getConfigValue, getTaskTitle, isAutopilotProjectStatus } from '../lib/sheetsApi';
 import { copyText } from '../lib/clipboard';
 
 interface GatekeeperViewProps {
@@ -34,7 +34,9 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
   const activeProjects = snapshot.projects.filter((p) => p.status === 'ACTIVE');
   const parkedProjects = snapshot.projects.filter((p) => p.status === 'PARKED');
   const simplifiedProjects = snapshot.projects.filter((p) => p.status === 'SIMPLIFIED');
+  const autopilotProjects = snapshot.projects.filter((p) => isAutopilotProjectStatus(p.status));
 
+  const [confirmSimplifyCode, setConfirmSimplifyCode] = useState<string | null>(null);
   const [swapTarget, setSwapTarget] = useState<ProjectItem | null>(null);
   const [selectedPause, setSelectedPause] = useState<string>('');
   const [currentLoadPct, setCurrentLoadPct] = useState(25);
@@ -151,17 +153,43 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
                   {linkedTask ? getTaskTitle(linkedTask, lang) : t('gatekeeper.noNextStep')}
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  onSimplifyProject(proj, linkedTask?.id ?? proj.active_task_id ?? 'NONE');
-                  onToast(t('gatekeeper.simplifyDone'));
-                }}
-                className="w-full min-h-[44px] rounded-2xl bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text text-xs font-bold flex items-center justify-center gap-1.5"
-              >
-                <Minimize2 className="w-4 h-4" />
-                {t('gatekeeper.simplifyBtn')}
-              </button>
+              {confirmSimplifyCode === proj.code ? (
+                <div className="rounded-2xl bg-tealsoft-bg border border-tealsoft-border p-3 space-y-2">
+                  <p className="text-[11px] font-bold text-tealsoft-text leading-snug">
+                    {t('gatekeeper.simplifyConfirmPrompt')}
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmSimplifyCode(null)}
+                      className="min-h-[40px] rounded-xl bg-surface border border-hairline text-xs font-semibold text-ink-muted"
+                    >
+                      {t('common.cancel')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSimplifyProject(proj, linkedTask?.id ?? proj.active_task_id ?? 'NONE');
+                        setConfirmSimplifyCode(null);
+                        onToast(t('gatekeeper.simplifyDone'));
+                      }}
+                      className="min-h-[40px] rounded-xl bg-accent text-white text-xs font-bold flex items-center justify-center gap-1"
+                    >
+                      <Minimize2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>{t('gatekeeper.simplifyConfirmBtn')}</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmSimplifyCode(proj.code)}
+                  className="w-full min-h-[44px] rounded-2xl bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text text-xs font-bold flex items-center justify-center gap-1.5"
+                >
+                  <Minimize2 className="w-4 h-4" />
+                  {t('gatekeeper.simplifyBtn')}
+                </button>
+              )}
             </div>
           );
         })}
@@ -210,6 +238,36 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
             >
               <div className="text-xs font-bold text-tealsoft-text">{proj.title}</div>
               <div className="text-[11px] text-tealsoft-text/85 mt-0.5">{proj.scratchpad_notes}</div>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {/* Graduated / Running on Autopilot Projects (outside 3-Project Cap) */}
+      {autopilotProjects.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="text-xs font-bold uppercase tracking-wide text-ink-muted px-1">
+            {t('gatekeeper.autopilotSection')}
+          </h2>
+          {autopilotProjects.map((proj) => (
+            <div
+              key={proj.code}
+              className="rounded-2xl bg-sage-bg/50 border border-sage-border p-3.5 flex items-start justify-between gap-2.5"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="text-[10px] font-bold text-sage-text uppercase">
+                  {proj.domain} · {proj.code}
+                </div>
+                <div className="text-xs font-bold text-ink">{proj.title}</div>
+                {(proj.scratchpad_notes || proj.desired_outcome) && (
+                  <div className="text-[11px] text-ink-muted mt-0.5 leading-snug">
+                    {proj.scratchpad_notes || proj.desired_outcome}
+                  </div>
+                )}
+              </div>
+              <span className="shrink-0 px-2 py-0.5 rounded-full bg-surface border border-sage-border text-sage-text text-[10px] font-bold">
+                {t('wellnessBreakdown.autopilotProjectBadge')}
+              </span>
             </div>
           ))}
         </section>

@@ -38,13 +38,19 @@ import {
   getActiveWaitingItems,
   getCompletedHistory,
   getWaitingDisplaySubject,
+  hasAutopilotLogForDay,
+  hasSimplifyLogForDay,
+  isAutopilotTargetReached,
+  isDailyCareAutopilotItem,
   isWellnessCompletionEntry,
   loadQueue,
   loadSnapshotCache,
+  normalizeSimplifyNote,
   postMutation,
   saveQueue,
   saveSnapshotCache,
   serializeKitJson,
+  shouldDebounceWellnessLog,
   sortBrainParkNewestFirst,
 } from './lib/sheetsApi';
 import { createDemoSnapshot } from './data/demoData';
@@ -101,6 +107,8 @@ const CockpitShell: React.FC<{
   const [openKitTaskId, setOpenKitTaskId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const recentWellnessLogRef = useRef<Map<string, number>>(new Map());
+  const recentDailyLogKeysRef = useRef<Set<string>>(new Set());
 
   const resetToToday = useCallback(() => {
     setWellnessWindow('today');
@@ -230,6 +238,8 @@ const CockpitShell: React.FC<{
   };
 
   const handleStartDemo = () => {
+    recentWellnessLogRef.current.clear();
+    recentDailyLogKeysRef.current.clear();
     setDemoMode(true);
     setSnapshot(createDemoSnapshot());
     setSyncState('demo');
@@ -240,6 +250,8 @@ const CockpitShell: React.FC<{
   };
 
   const handleLockClear = () => {
+    recentWellnessLogRef.current.clear();
+    recentDailyLogKeysRef.current.clear();
     clearVaultDevice();
     setCreds(null);
     setDemoMode(false);
@@ -256,8 +268,11 @@ const CockpitShell: React.FC<{
   };
 
   const handleLogWellness = useCallback(
-    (actionType: string, qualTag: string, pts: number, notes: string, taskId = 'MANUAL') => {
+    (actionType: string, qualTag: string, pts: number, notes: string, taskId = 'MANUAL'): boolean => {
       const now = new Date();
+      if (shouldDebounceWellnessLog(recentWellnessLogRef.current, actionType, notes, now.getTime())) {
+        return false;
+      }
       const dateStr = formatLocalDateStr(now);
       const weekLabel = getIsoWeekLabel(now);
       commitSnapshot((prev) => ({
@@ -284,6 +299,7 @@ const CockpitShell: React.FC<{
         impact_points: pts,
         notes,
       });
+      return true;
     },
     [commitSnapshot, mutate],
   );
@@ -502,14 +518,32 @@ const CockpitShell: React.FC<{
   };
 
   const handleSimplifyProject = (project: ProjectItem, taskId: string) => {
+    if (project.status === 'SIMPLIFIED') return;
     commitSnapshot((prev) => ({
       ...prev,
       projects: prev.projects.map((p) =>
-        p.code === project.code ? { ...p, active_task_id: taskId } : p,
+        p.code === project.code ? { ...p, status: 'SIMPLIFIED', active_task_id: taskId } : p,
       ),
     }));
-    void mutate('SIMPLIFY_PROJECT', { project_code: project.code, active_task_id: taskId });
-    handleLogWellness('SIMPLIFICATION', 'Peace Protected', 3, `${project.title} → 1 Task`);
+    void mutate('SIMPLIFY_PROJECT', {
+      project_code: project.code,
+      active_task_id: taskId,
+      status: 'SIMPLIFIED',
+    });
+
+    const todayStr = formatLocalDateStr(new Date());
+    const note = `${project.title} → 1 Task`;
+    const idDayKey = `simplify:id:${todayStr}::${project.code.trim().toLowerCase()}`;
+    const noteDayKey = `simplify:note:${todayStr}::${normalizeSimplifyNote(note)}`;
+    if (
+      !recentDailyLogKeysRef.current.has(idDayKey) &&
+      !recentDailyLogKeysRef.current.has(noteDayKey) &&
+      !hasSimplifyLogForDay(snapshot?.wellnessLog ?? [], project.code, note, todayStr)
+    ) {
+      recentDailyLogKeysRef.current.add(idDayKey);
+      recentDailyLogKeysRef.current.add(noteDayKey);
+      handleLogWellness('SIMPLIFY', 'Peace Protected', 3, note, project.code);
+    }
   };
 
   const handleActivateProject = (projectCode: string, deactivateCode?: string) => {
@@ -535,6 +569,19 @@ const CockpitShell: React.FC<{
       ),
     }));
     void mutate('UPDATE_AUTOPILOT', { id: item.id, status_value: nextStatus });
+
+    if (isDailyCareAutopilotItem(item) && isAutopilotTargetReached(nextStatus, item.target_value)) {
+      const todayStr = formatLocalDateStr(new Date());
+      const apKey = `autopilot:${todayStr}::${item.id.trim().toLowerCase()}`;
+      if (
+        !recentDailyLogKeysRef.current.has(apKey) &&
+        !hasAutopilotLogForDay(snapshot?.wellnessLog ?? [], item.id, todayStr)
+      ) {
+        recentDailyLogKeysRef.current.add(apKey);
+        handleLogWellness('AUTOPILOT', 'Peace Protected', 1, item.title || item.id, item.id);
+        showToast(t('autopilot.careLoggedToast'));
+      }
+    }
   };
 
   const handleReopenCompleted = (item: CompletedHistoryItem) => {
@@ -622,13 +669,13 @@ const CockpitShell: React.FC<{
         : completedHistory.window30d.length;
 
   const handleLogRestAction = () => {
-    handleLogWellness('REST', 'Peace Protected', 2, 'Zero-penalty rest');
-    showToast(t('wellness.restLogged'));
+    const logged = handleLogWellness('REST', 'Peace Protected', 2, 'Zero-penalty rest');
+    showToast(logged ? t('wellness.restLogged') : t('wellness.alreadyLoggedRecently'));
   };
 
   const handleLogFunAction = () => {
-    handleLogWellness('REST', 'Fulfillment Lived', 2, t('focus.funTitle'));
-    showToast(t('focus.funLogged'));
+    const logged = handleLogWellness('FULFILLMENT', 'Fulfillment Lived', 2, t('focus.funTitle'));
+    showToast(logged ? t('focus.funLogged') : t('wellness.alreadyLoggedRecently'));
   };
 
   const handlePlugDrainAction = (task: TaskItem) => {
@@ -684,6 +731,7 @@ const CockpitShell: React.FC<{
         {activeTab === 'wellness' && (
           <WellnessView
             snapshot={activeSnap}
+            completedHistory={completedHistory}
             rawEnergyPct={prefs.rawEnergyPct}
             weights={prefs.fairMeterWeights}
             horizon={wellnessWindow}
@@ -813,6 +861,7 @@ const CockpitShell: React.FC<{
         initialWindow={wellnessWindow}
         resetSeq={windowResetSeq}
         snapshot={activeSnap}
+        completedHistory={completedHistory}
         rawEnergyPct={prefs.rawEnergyPct}
         nowMs={nowMs}
         onClose={() => setActiveTileDrawer(null)}

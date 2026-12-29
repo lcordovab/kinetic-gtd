@@ -13,23 +13,29 @@ import {
 import type {
   CompletedWindow,
   FairMeterWeights,
+  GroupedCompletedHistory,
   KineticSnapshot,
   TaskItem,
   WellnessTileKey,
 } from '../types/gtd';
 import { useI18n } from '../lib/i18n';
 import {
+  dedupeWellnessLog,
   filterWellnessLogByWindow,
   getConfigValue,
   getTaskTitle,
+  isAutopilotProjectStatus,
   isHighLeakTask,
+  isWellnessCompletionEntry,
   isWellnessFulfillmentEntry,
+  sortHighLeakTasks,
 } from '../lib/sheetsApi';
 
 type Horizon = CompletedWindow;
 
 interface WellnessViewProps {
   snapshot: KineticSnapshot;
+  completedHistory: GroupedCompletedHistory;
   rawEnergyPct: number;
   weights: FairMeterWeights;
   horizon: CompletedWindow;
@@ -65,6 +71,7 @@ function isHolidayToday(holidayDatesCsv: string): boolean {
 
 export const WellnessView: React.FC<WellnessViewProps> = ({
   snapshot,
+  completedHistory,
   rawEnergyPct,
   weights,
   horizon,
@@ -87,37 +94,29 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
   const activeProjects = snapshot.projects.filter((p) => p.status === 'ACTIVE');
   const simplifiedProjects = snapshot.projects.filter((p) => p.status === 'SIMPLIFIED');
   const parkedProjects = snapshot.projects.filter((p) => p.status === 'PARKED');
+  const autopilotProjects = snapshot.projects.filter((p) => isAutopilotProjectStatus(p.status));
 
   const activeTasks = snapshot.tasks.filter((tk) => tk.status === 'ACTIVE');
   const highLeakTasks = activeTasks.filter((tk) => isHighLeakTask(tk));
   const totalWeeklyBurn = highLeakTasks.reduce((sum, tk) => sum + tk.burn_rate_eur_wk, 0);
 
-  const topDrains = useMemo(() => {
-    const candidates = activeTasks.filter((tk) => tk.energy !== 'E-High');
-    if (candidates.length === 0) return [];
-    const prefersLow = holidayActive || rawEnergyPct <= 35;
-    const isUnpaid = (tk: TaskItem) => /unpaid weight/i.test(tk.silent_decay_en);
-    const isPrimary = (tk: TaskItem) => tk.decay >= 4 || isUnpaid(tk);
-    const plugScore = (tk: TaskItem) =>
-      tk.burn_rate_eur_wk / Math.max(1, tk.time_mins || 5) +
-      (isUnpaid(tk) ? 3 : 0) +
-      (prefersLow && tk.energy === 'E-Low' ? 2 : 0);
+  const topDrains = useMemo(
+    () => sortHighLeakTasks(highLeakTasks, holidayActive || rawEnergyPct <= 35).slice(0, 3),
+    [highLeakTasks, holidayActive, rawEnergyPct],
+  );
 
-    return [...candidates]
-      .sort((a, b) => {
-        const tierDiff = Number(isPrimary(b)) - Number(isPrimary(a));
-        if (tierDiff !== 0) return tierDiff;
-        const scoreDiff = plugScore(b) - plugScore(a);
-        if (Math.abs(scoreDiff) > 0.0001) return scoreDiff;
-        if (b.decay !== a.decay) return b.decay - a.decay;
-        if (a.time_mins !== b.time_mins) return a.time_mins - b.time_mins;
-        return b.days_open - a.days_open;
-      })
-      .slice(0, 3);
-  }, [activeTasks, holidayActive, rawEnergyPct]);
+  const windowCompletions =
+    horizon === 'today'
+      ? completedHistory.windowToday
+      : horizon === '7d'
+        ? completedHistory.window7d
+        : completedHistory.window30d;
 
-  const filteredLog = useMemo(
-    () => filterWellnessLogByWindow(snapshot.wellnessLog, horizon, nowMs),
+  const windowNonCompletionLogs = useMemo(
+    () =>
+      filterWellnessLogByWindow(snapshot.wellnessLog, horizon, nowMs).filter(
+        (entry) => !isWellnessCompletionEntry(entry),
+      ),
     [snapshot.wellnessLog, horizon, nowMs],
   );
 
@@ -129,29 +128,36 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
       if (s.includes('fulfill')) return weights.fulfillmentLived / 3;
       return weights.peaceProtected / 3;
     };
-    const total = filteredLog.reduce(
+    const completionTotal = windowCompletions.reduce(
+      (sum, item) => sum + (item.impactPoints ?? 3) * multiplierFor(item.qualTag ?? 'Peace Protected'),
+      0,
+    );
+    const logTotal = windowNonCompletionLogs.reduce(
       (sum, entry) => sum + entry.impact_points * multiplierFor(entry.qual_tag),
       0,
     );
-    return Math.round(total);
-  }, [filteredLog, weights]);
+    return Math.round(completionTotal + logTotal);
+  }, [windowCompletions, windowNonCompletionLogs, weights]);
 
   const fulfillmentPts = useMemo(() => {
-    return filteredLog
+    return windowNonCompletionLogs
       .filter((w) => isWellnessFulfillmentEntry(w))
       .reduce((sum, w) => sum + w.impact_points, 0);
-  }, [filteredLog]);
+  }, [windowNonCompletionLogs]);
+
+  const dedupedLog = useMemo(() => dedupeWellnessLog(snapshot.wellnessLog), [snapshot.wellnessLog]);
 
   const { weeklySeries, normalizedLog } = useMemo(() => {
     const now = new Date();
-    const nowMs = now.getTime();
+    const currentNowMs = now.getTime();
     const currentIsoWeek = getIsoWeekLabel(now);
+    const chronological = [...dedupedLog].reverse();
 
     let maxRelNum = 0;
     let latestRelWeek: string | null = null;
     let latestRelDateMs = -Infinity;
 
-    for (const entry of snapshot.wellnessLog) {
+    for (const entry of chronological) {
       const label = (entry.week_label || '').trim().toUpperCase();
       const match = /^W(\d+)$/.exec(label);
       if (match) {
@@ -167,7 +173,7 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
       }
     }
 
-    const normalized = snapshot.wellnessLog.map((entry) => {
+    const normalized = chronological.map((entry) => {
       const rawLabel = (entry.week_label || '').trim().toUpperCase();
       let displayLabel = rawLabel;
 
@@ -176,7 +182,7 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
           displayLabel = rawLabel;
         } else {
           const ts = Date.parse(entry.date);
-          const isRecent = !Number.isNaN(ts) && (nowMs - ts <= 7 * 86400000 || ts >= latestRelDateMs);
+          const isRecent = !Number.isNaN(ts) && (currentNowMs - ts <= 7 * 86400000 || ts >= latestRelDateMs);
           if (
             !rawLabel ||
             rawLabel === 'W-NOW' ||
@@ -204,7 +210,7 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
       weeklySeries: entries.length > 0 ? entries : [['W1', 0] as [string, number]],
       normalizedLog: normalized,
     };
-  }, [snapshot.wellnessLog]);
+  }, [dedupedLog]);
 
   const maxWeekly = Math.max(10, ...weeklySeries.map(([, v]) => Number(v)));
 
@@ -368,13 +374,19 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
             <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-70" aria-hidden="true" />
           </div>
           <div className="text-2xl font-extrabold text-tealsoft-text tabular-nums">
-            {simplifiedProjects.length + parkedProjects.length}
+            {simplifiedProjects.length + parkedProjects.length + autopilotProjects.length}
           </div>
           <div className="text-[11px] text-tealsoft-text/85 leading-snug">
-            {t('wellness.matrixSimplifiedSub', {
-              count: simplifiedProjects.length,
-              parked: parkedProjects.length,
-            })}
+            {autopilotProjects.length > 0
+              ? t('wellness.matrixSimplifiedSubWithAutopilot', {
+                  count: simplifiedProjects.length,
+                  parked: parkedProjects.length,
+                  autopilot: autopilotProjects.length,
+                })
+              : t('wellness.matrixSimplifiedSub', {
+                  count: simplifiedProjects.length,
+                  parked: parkedProjects.length,
+                })}
           </div>
         </button>
 

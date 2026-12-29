@@ -2,7 +2,7 @@ export type Lang = 'EN' | 'IT' | 'ES' | 'PT';
 export type TabId = 'wellness' | 'execute' | 'gatekeeper' | 'autopilot' | 'focus';
 export type EnergyLevel = 'E-Low' | 'E-Mid' | 'E-High';
 export type TaskStatus = 'ACTIVE' | 'WAIT' | 'DONE' | 'PARKED';
-export type ProjectStatus = 'ACTIVE' | 'PARKED' | 'COMPLETED' | 'SIMPLIFIED';
+export type ProjectStatus = 'ACTIVE' | 'PARKED' | 'COMPLETED' | 'SIMPLIFIED' | 'AUTOPILOT' | 'GRADUATED';
 export type KitShape = 'flat' | 'fields';
 
 export interface KitField {
@@ -234,6 +234,11 @@ export interface CompletedHistoryItem {
   rawLogDate?: string;
   rawLogNotes?: string;
   rawActionType?: string;
+  decay?: number;
+  rawDecay?: string | number;
+  burnRateEurWk?: number;
+  energy?: EnergyLevel;
+  weekLabel?: string;
 }
 
 export interface GroupedCompletedHistory {
