@@ -17,7 +17,12 @@ import {
 } from 'lucide-react';
 import type { KineticSnapshot, KitField, LocalPrefs, TaskItem } from '../types/gtd';
 import { useI18n } from '../lib/i18n';
-import { getConfigValue, getTaskTitle, parseMilestones } from '../lib/sheetsApi';
+import {
+  getConfigValue,
+  getTaskTitle,
+  parseMilestones,
+  partitionExecuteTasks,
+} from '../lib/sheetsApi';
 import { TaskCard } from '../components/TaskCard';
 
 interface ExecuteNowViewProps {
@@ -27,6 +32,7 @@ interface ExecuteNowViewProps {
   openKitTaskId: string | null;
   waitCount: number;
   waitDueCount: number;
+  waitRepliedCount?: number;
   onUpdatePrefs: (patch: Partial<LocalPrefs>) => void;
   onPinTask: (taskId: string | null) => void;
   onCompleteTask: (task: TaskItem) => void;
@@ -79,6 +85,7 @@ export const ExecuteNowView: React.FC<ExecuteNowViewProps> = ({
   openKitTaskId,
   waitCount,
   waitDueCount,
+  waitRepliedCount = 0,
   onUpdatePrefs,
   onPinTask,
   onCompleteTask,
@@ -129,40 +136,16 @@ export const ExecuteNowView: React.FC<ExecuteNowViewProps> = ({
 
   // Energy Tier Gating
   const energyPct = prefs.rawEnergyPct;
-  const activeTier: 'E-Low' | 'E-Mid' | 'E-High' =
-    energyPct <= 35 ? 'E-Low' : energyPct <= 70 ? 'E-Mid' : 'E-High';
 
   const activeTasks = useMemo(
     () => snapshot.tasks.filter((tk) => tk.status === 'ACTIVE'),
     [snapshot.tasks],
   );
 
-  const { visibleTasks, shieldedTasks } = useMemo(() => {
-    const pinned = pinnedTaskId ? activeTasks.find((tk) => tk.id === pinnedTaskId) : undefined;
-    const matched = activeTasks
-      .filter((tk) => tk.id !== pinned?.id && tk.energy === activeTier)
-      .sort((a, b) => b.decay * 10 + b.burn_rate_eur_wk - (a.decay * 10 + a.burn_rate_eur_wk));
-
-    const combined = pinned ? [pinned, ...matched] : matched;
-    const visible = combined.slice(0, 3);
-    const visibleIds = new Set(visible.map((v) => v.id));
-
-    const shielded = activeTasks
-      .filter((tk) => !visibleIds.has(tk.id))
-      .map((tk) => {
-        let reasonKey = 'execute.shieldedReasonBudget';
-        if (tk.energy !== activeTier) {
-          const order = { 'E-Low': 1, 'E-Mid': 2, 'E-High': 3 };
-          reasonKey =
-            order[tk.energy] > order[activeTier]
-              ? 'execute.shieldedReasonLow'
-              : 'execute.shieldedReasonHigh';
-        }
-        return { task: tk, reasonKey };
-      });
-
-    return { visibleTasks: visible, shieldedTasks: shielded };
-  }, [activeTasks, activeTier, pinnedTaskId]);
+  const { activeTier, visibleTasks, shieldedTasks } = useMemo(
+    () => partitionExecuteTasks(activeTasks, energyPct, pinnedTaskId),
+    [activeTasks, energyPct, pinnedTaskId],
+  );
 
   const upcomingCount = snapshot.radar.upcoming_events.length + milestones.length;
 
@@ -456,7 +439,11 @@ export const ExecuteNowView: React.FC<ExecuteNowViewProps> = ({
       {waitCount > 0 && (
         <section
           className={`rounded-3xl bg-surface border shadow-sm overflow-hidden ${
-            waitDueCount > 0 ? 'border-amberwarm-border' : 'border-hairline'
+            waitDueCount > 0
+              ? 'border-amberwarm-border'
+              : waitRepliedCount > 0
+                ? 'border-sage-border'
+                : 'border-hairline'
           }`}
         >
           <button
@@ -467,10 +454,19 @@ export const ExecuteNowView: React.FC<ExecuteNowViewProps> = ({
             <span className="flex items-center gap-2 min-w-0">
               <Clock
                 className={`w-4 h-4 shrink-0 ${
-                  waitDueCount > 0 ? 'text-amberwarm-text' : 'text-accent'
+                  waitDueCount > 0
+                    ? 'text-amberwarm-text'
+                    : waitRepliedCount > 0
+                      ? 'text-sage-text'
+                      : 'text-accent'
                 }`}
               />
               <span className="truncate">{t('execute.waitSection', { count: waitCount })}</span>
+              {waitRepliedCount > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-sage-bg border border-sage-border text-sage-text text-[10px] font-extrabold whitespace-nowrap tabular-nums shrink-0">
+                  {t('waiting.repliedShortBadge', { count: waitRepliedCount })}
+                </span>
+              )}
               {waitDueCount > 0 && (
                 <span className="px-2 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-[10px] font-extrabold whitespace-nowrap tabular-nums shrink-0">
                   {t('waiting.dueBadge', { count: waitDueCount })}

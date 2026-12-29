@@ -27,8 +27,13 @@ import { useI18n } from '../lib/i18n';
 import {
   filterWellnessLogByWindow,
   getActiveAutopilotItems,
+  getAutopilotTitle,
   getCompletedDisplayTitle,
   getConfigValue,
+  getProjectNextAction,
+  getProjectOutcome,
+  getProjectTitle,
+  getTaskSilentDecay,
   getTaskTitle,
   isAutopilotProjectStatus,
   isCompletedLeakWin,
@@ -209,10 +214,15 @@ function resolveLogNote(
 
 function getAutopilotDisplayTitle(
   item: AutopilotItem,
+  lang: Lang,
   t: (key: string, vars?: Record<string, string | number>) => string,
 ): string {
+  const hasLocalized = Boolean(
+    item.title_en || item.title_it || item.title_es || item.title_pt,
+  );
+  if (hasLocalized) return getAutopilotTitle(item, lang);
   const mapped = DEMO_AP_KEY_MAP[item.id];
-  return mapped ? t(mapped.title) : item.title;
+  return mapped ? t(mapped.title) : getAutopilotTitle(item, lang);
 }
 
 function formatAutopilotStatusPill(item: AutopilotItem): string {
@@ -708,13 +718,14 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                               {proj.domain} · {proj.code}
                             </div>
                             <h3 className="text-sm font-extrabold text-ink leading-snug">
-                              {proj.title}
+                              {getProjectTitle(proj, lang)}
                             </h3>
-                            {proj.desired_outcome && (
-                              <p className="text-xs text-ink-muted leading-snug">
-                                {proj.desired_outcome}
-                              </p>
-                            )}
+                            {(() => {
+                              const outcome = getProjectOutcome(proj, lang);
+                              return outcome ? (
+                                <p className="text-xs text-ink-muted leading-snug">{outcome}</p>
+                              ) : null;
+                            })()}
                           </div>
 
                           <div className="rounded-xl bg-surface border border-hairline px-2.5 py-2 text-xs">
@@ -722,7 +733,9 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                               {t('gatekeeper.nextStepLabel')}
                             </div>
                             <div className="font-semibold text-ink mt-0.5 leading-snug">
-                              {linkedTask ? getTaskTitle(linkedTask, lang) : t('gatekeeper.noNextStep')}
+                              {linkedTask
+                                ? getTaskTitle(linkedTask, lang)
+                                : getProjectNextAction(proj, lang) || t('gatekeeper.noNextStep')}
                             </div>
                           </div>
 
@@ -884,11 +897,12 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                             <span>{t('wellness.plugMins', { mins: task.time_mins })}</span>
                           </button>
                         </div>
-                        {task.silent_decay_en && (
-                          <p className="text-xs text-ink-muted leading-snug">
-                            {task.silent_decay_en}
-                          </p>
-                        )}
+                        {(() => {
+                          const silentDecay = getTaskSilentDecay(task, lang);
+                          return silentDecay ? (
+                            <p className="text-xs text-ink-muted leading-snug">{silentDecay}</p>
+                          ) : null;
+                        })()}
                       </article>
                     ))}
                   </div>
@@ -963,13 +977,19 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                                   {proj.domain} · {proj.code}
                                 </div>
                                 <h3 className="text-sm font-extrabold text-ink leading-snug">
-                                  {proj.title}
+                                  {getProjectTitle(proj, lang)}
                                 </h3>
-                                {(proj.scratchpad_notes || proj.desired_outcome) && (
-                                  <p className="text-xs text-tealsoft-text/90 leading-snug">
-                                    {proj.scratchpad_notes || proj.desired_outcome}
-                                  </p>
-                                )}
+                                {(() => {
+                                  const sub =
+                                    getProjectNextAction(proj, lang) ||
+                                    proj.scratchpad_notes ||
+                                    getProjectOutcome(proj, lang);
+                                  return sub ? (
+                                    <p className="text-xs text-tealsoft-text/90 leading-snug">
+                                      {sub}
+                                    </p>
+                                  ) : null;
+                                })()}
                               </div>
                               {hasActiveTask && linkedTask && (
                                 <button
@@ -1009,6 +1029,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                       <div className="space-y-2">
                         {parkedProjects.map((proj) => {
                           const atCap = activeProjects.length >= projectCap;
+                          const outcome = getProjectOutcome(proj, lang) || proj.scratchpad_notes;
                           return (
                             <article
                               key={proj.code}
@@ -1019,12 +1040,10 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                                   {proj.domain} · {proj.code}
                                 </div>
                                 <h3 className="text-sm font-extrabold text-ink leading-snug">
-                                  {proj.title}
+                                  {getProjectTitle(proj, lang)}
                                 </h3>
-                                {(proj.desired_outcome || proj.scratchpad_notes) && (
-                                  <p className="text-xs text-ink-muted leading-snug">
-                                    {proj.desired_outcome || proj.scratchpad_notes}
-                                  </p>
+                                {outcome && (
+                                  <p className="text-xs text-ink-muted leading-snug">{outcome}</p>
                                 )}
                               </div>
                               <button
@@ -1069,29 +1088,33 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                       </div>
 
                       <div className="space-y-2">
-                        {autopilotProjects.map((proj) => (
-                          <article
-                            key={`ap-prj-${proj.code}`}
-                            className="rounded-2xl bg-sage-bg/50 border border-sage-border p-3.5 flex items-start justify-between gap-2.5"
-                          >
-                            <div className="min-w-0 flex-1 space-y-0.5">
-                              <div className="text-[10px] font-bold uppercase text-sage-text">
-                                {proj.domain} · {proj.code}
+                        {autopilotProjects.map((proj) => {
+                          const sub =
+                            getProjectNextAction(proj, lang) ||
+                            proj.scratchpad_notes ||
+                            getProjectOutcome(proj, lang);
+                          return (
+                            <article
+                              key={`ap-prj-${proj.code}`}
+                              className="rounded-2xl bg-sage-bg/50 border border-sage-border p-3.5 flex items-start justify-between gap-2.5"
+                            >
+                              <div className="min-w-0 flex-1 space-y-0.5">
+                                <div className="text-[10px] font-bold uppercase text-sage-text">
+                                  {proj.domain} · {proj.code}
+                                </div>
+                                <h3 className="text-sm font-extrabold text-ink leading-snug">
+                                  {getProjectTitle(proj, lang)}
+                                </h3>
+                                {sub && (
+                                  <p className="text-xs text-ink-muted leading-snug">{sub}</p>
+                                )}
                               </div>
-                              <h3 className="text-sm font-extrabold text-ink leading-snug">
-                                {proj.title}
-                              </h3>
-                              {(proj.scratchpad_notes || proj.desired_outcome) && (
-                                <p className="text-xs text-ink-muted leading-snug">
-                                  {proj.scratchpad_notes || proj.desired_outcome}
-                                </p>
-                              )}
-                            </div>
-                            <span className="shrink-0 px-2 py-0.5 rounded-full bg-surface border border-sage-border text-sage-text text-[10px] font-bold">
-                              {t('wellnessBreakdown.autopilotProjectBadge')}
-                            </span>
-                          </article>
-                        ))}
+                              <span className="shrink-0 px-2 py-0.5 rounded-full bg-surface border border-sage-border text-sage-text text-[10px] font-bold">
+                                {t('wellnessBreakdown.autopilotProjectBadge')}
+                              </span>
+                            </article>
+                          );
+                        })}
 
                         {activeAutopilotItems.map((ap) => (
                           <article
@@ -1104,7 +1127,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                                   t('wellnessBreakdown.autopilotRoutineBadge')}
                               </div>
                               <h3 className="text-xs font-extrabold text-ink leading-snug">
-                                {getAutopilotDisplayTitle(ap, t)}
+                                {getAutopilotDisplayTitle(ap, lang, t)}
                               </h3>
                             </div>
                             <span className="shrink-0 px-2 py-0.5 rounded-full bg-surface border border-hairline text-ink-muted text-[10px] font-bold tabular-nums">

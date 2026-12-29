@@ -25,6 +25,7 @@ interface BrainParkBarProps {
   parkedCount: number;
   waitCount: number;
   waitDueCount: number;
+  waitRepliedCount?: number;
   onCapture: (text: string, lang: Lang) => void;
   onOpenDrawer: () => void;
   onOpenWaiting: () => void;
@@ -35,6 +36,7 @@ export const BrainParkBar: React.FC<BrainParkBarProps> = ({
   parkedCount,
   waitCount,
   waitDueCount,
+  waitRepliedCount = 0,
   onCapture,
   onOpenDrawer,
   onOpenWaiting,
@@ -94,6 +96,8 @@ export const BrainParkBar: React.FC<BrainParkBarProps> = ({
     }
   };
 
+  const hasUrgentBadge = waitRepliedCount > 0 || waitDueCount > 0;
+
   return (
     <div className="w-full bg-canvas/95 backdrop-blur border-b border-hairline px-2.5 py-2">
       <div className="max-w-lg mx-auto space-y-1.5">
@@ -150,8 +154,10 @@ export const BrainParkBar: React.FC<BrainParkBarProps> = ({
             onClick={onOpenWaiting}
             aria-label={t('waiting.openDrawerAria', { count: waitCount, due: waitDueCount })}
             className={`flex-1 min-w-0 min-h-[44px] px-2.5 rounded-2xl border flex items-center gap-1.5 text-[11px] font-bold tabular-nums transition-colors ${
-              waitDueCount > 0
-                ? 'justify-between bg-surface border-amberwarm-border text-ink hover:bg-amberwarm-bg/30'
+              hasUrgentBadge
+                ? waitDueCount > 0
+                  ? 'justify-between bg-surface border-amberwarm-border text-ink hover:bg-amberwarm-bg/30'
+                  : 'justify-between bg-surface border-sage-border text-ink hover:bg-sage-bg/30'
                 : waitCount > 0
                   ? 'justify-center bg-tealsoft-bg border-tealsoft-border text-tealsoft-text hover:bg-tealsoft-border/40'
                   : 'justify-center bg-surface border-hairline text-ink-muted hover:text-ink hover:bg-canvas'
@@ -160,15 +166,28 @@ export const BrainParkBar: React.FC<BrainParkBarProps> = ({
             <span className="inline-flex items-center gap-1 min-w-0">
               <Clock
                 className={`w-3.5 h-3.5 shrink-0 ${
-                  waitDueCount > 0 ? 'text-amberwarm-text' : ''
+                  waitDueCount > 0
+                    ? 'text-amberwarm-text'
+                    : waitRepliedCount > 0
+                      ? 'text-sage-text'
+                      : ''
                 }`}
               />
               <span className="truncate">{t('waiting.waitBtn', { count: waitCount })}</span>
             </span>
 
-            {waitDueCount > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-[10px] font-extrabold whitespace-nowrap shrink-0">
-                {t('waiting.dueBadge', { count: waitDueCount })}
+            {hasUrgentBadge && (
+              <span className="flex items-center gap-1 shrink-0">
+                {waitRepliedCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-sage-bg border border-sage-border text-sage-text text-[10px] font-extrabold whitespace-nowrap shrink-0">
+                    {t('waiting.repliedShortBadge', { count: waitRepliedCount })}
+                  </span>
+                )}
+                {waitDueCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-[10px] font-extrabold whitespace-nowrap shrink-0">
+                    {t('waiting.dueBadge', { count: waitDueCount })}
+                  </span>
+                )}
               </span>
             )}
           </button>

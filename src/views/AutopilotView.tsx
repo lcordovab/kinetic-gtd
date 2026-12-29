@@ -12,8 +12,14 @@ import {
   Truck,
   CalendarClock,
 } from 'lucide-react';
-import type { AutopilotItem, KineticSnapshot, LocalPrefs } from '../types/gtd';
+import type { AutopilotItem, KineticSnapshot, LocalPrefs, PriceWatchItem } from '../types/gtd';
 import { useI18n } from '../lib/i18n';
+import {
+  getAutopilotNotes,
+  getAutopilotTitle,
+  getPriceWatchItemName,
+  getPriceWatchNotes,
+} from '../lib/sheetsApi';
 
 interface AutopilotViewProps {
   snapshot: KineticSnapshot;
@@ -68,7 +74,7 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
   onUpdatePrefs,
   onUpdateAutopilot,
 }) => {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const [produceOpen, setProduceOpen] = useState(false);
 
   const labelCategory = (cat: string) => {
@@ -96,13 +102,37 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
   };
 
   const itemTitle = (item: AutopilotItem) => {
+    const hasLocalized = Boolean(
+      item.title_en || item.title_it || item.title_es || item.title_pt,
+    );
+    if (hasLocalized) return getAutopilotTitle(item, lang);
     const mapped = DEMO_TITLE_KEY_MAP[item.id];
-    return mapped ? t(mapped.title) : item.title;
+    return mapped ? t(mapped.title) : getAutopilotTitle(item, lang);
   };
 
   const itemDetails = (item: AutopilotItem) => {
+    const hasLocalized = Boolean(
+      item.notes_en || item.notes_it || item.notes_es || item.notes_pt,
+    );
+    if (hasLocalized) return getAutopilotNotes(item, lang);
     const mapped = DEMO_TITLE_KEY_MAP[item.id];
-    return mapped ? t(mapped.details) : item.details;
+    return mapped ? t(mapped.details) : getAutopilotNotes(item, lang);
+  };
+
+  const priceItemTitle = (pw: PriceWatchItem) => {
+    const hasLocalized = Boolean(pw.item_en || pw.item_it || pw.item_es || pw.item_pt);
+    if (hasLocalized) return getPriceWatchItemName(pw, lang);
+    return pw.id.startsWith('demo_pw_')
+      ? t(`autopilot.demoPrice.${pw.id}.item`)
+      : getPriceWatchItemName(pw, lang);
+  };
+
+  const priceItemNotes = (pw: PriceWatchItem) => {
+    const hasLocalized = Boolean(pw.notes_en || pw.notes_it || pw.notes_es || pw.notes_pt);
+    if (hasLocalized) return getPriceWatchNotes(pw, lang);
+    return pw.id.startsWith('demo_pw_')
+      ? t(`autopilot.demoPrice.${pw.id}.notes`)
+      : getPriceWatchNotes(pw, lang);
   };
 
   const healthItems = snapshot.autopilot.filter((a) => {
@@ -423,11 +453,11 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
           <div className="space-y-2">
             {snapshot.priceWatch.map((pw) => {
               const isDemoPw = pw.id.startsWith('demo_pw_');
-              const titleText = isDemoPw ? t(`autopilot.demoPrice.${pw.id}.item`) : pw.item;
+              const titleText = priceItemTitle(pw);
               const condText = isDemoPw
                 ? t(`autopilot.demoPrice.${pw.id}.cond`)
                 : pw.target_condition;
-              const notesText = isDemoPw ? t(`autopilot.demoPrice.${pw.id}.notes`) : pw.notes;
+              const notesText = priceItemNotes(pw);
               return (
                 <div
                   key={pw.id}

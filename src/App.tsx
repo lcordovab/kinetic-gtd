@@ -37,6 +37,8 @@ import {
   getActiveBrainParkItems,
   getActiveWaitingItems,
   getCompletedHistory,
+  getProjectTitle,
+  getAutopilotTitle,
   getWaitingDisplaySubject,
   hasAutopilotLogForDay,
   hasSimplifyLogForDay,
@@ -61,6 +63,7 @@ import { BrainParkDrawer } from './components/BrainParkDrawer';
 import { WaitingForDrawer } from './components/WaitingForDrawer';
 import { CompletedDrawer } from './components/CompletedDrawer';
 import { WellnessTileDrawer } from './components/WellnessTileDrawer';
+import { SearchDrawer } from './components/SearchDrawer';
 import { BottomNav } from './components/BottomNav';
 import { SettingsModal } from './components/SettingsModal';
 import { WellnessView } from './views/WellnessView';
@@ -95,6 +98,7 @@ const CockpitShell: React.FC<{
   const [queuedCount, setQueuedCount] = useState<number>(() => loadQueue().length);
   const [activeTab, setActiveTab] = useState<TabId>('wellness');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [brainParkOpen, setBrainParkOpen] = useState(false);
   const [waitingOpen, setWaitingOpen] = useState(false);
   const [completedOpen, setCompletedOpen] = useState(false);
@@ -151,6 +155,18 @@ const CockpitShell: React.FC<{
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2400);
   }, []);
+
+  useEffect(() => {
+    if ((!creds && !demoMode) || prefs.eveningBrakeEnabled) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [creds, demoMode, prefs.eveningBrakeEnabled]);
 
   const syncWithSheet = useCallback(async (activeCreds: VaultCredentials) => {
     setSyncState('syncing');
@@ -245,6 +261,7 @@ const CockpitShell: React.FC<{
     setSyncState('demo');
     setActiveTileDrawer(null);
     setCompletedOpen(false);
+    setSearchOpen(false);
     resetToToday();
     setActiveTab('wellness');
   };
@@ -259,6 +276,7 @@ const CockpitShell: React.FC<{
     setQueuedCount(0);
     setPinnedTaskId(null);
     setOpenKitTaskId(null);
+    setSearchOpen(false);
     setBrainParkOpen(false);
     setWaitingOpen(false);
     setCompletedOpen(false);
@@ -532,7 +550,7 @@ const CockpitShell: React.FC<{
     });
 
     const todayStr = formatLocalDateStr(new Date());
-    const note = `${project.title} → 1 Task`;
+    const note = `${getProjectTitle(project, 'EN')} → 1 Task`;
     const idDayKey = `simplify:id:${todayStr}::${project.code.trim().toLowerCase()}`;
     const noteDayKey = `simplify:note:${todayStr}::${normalizeSimplifyNote(note)}`;
     if (
@@ -578,7 +596,7 @@ const CockpitShell: React.FC<{
         !hasAutopilotLogForDay(snapshot?.wellnessLog ?? [], item.id, todayStr)
       ) {
         recentDailyLogKeysRef.current.add(apKey);
-        handleLogWellness('AUTOPILOT', 'Peace Protected', 1, item.title || item.id, item.id);
+        handleLogWellness('AUTOPILOT', 'Peace Protected', 1, getAutopilotTitle(item, 'EN'), item.id);
         showToast(t('autopilot.careLoggedToast'));
       }
     }
@@ -699,6 +717,7 @@ const CockpitShell: React.FC<{
           onRefresh={() => {
             if (creds && !demoMode) void syncWithSheet(creds);
           }}
+          onOpenSearch={() => setSearchOpen(true)}
           onOpenSettings={() => setSettingsOpen(true)}
         />
         {demoMode && (
@@ -719,6 +738,7 @@ const CockpitShell: React.FC<{
           parkedCount={activeBrainParkItems.length}
           waitCount={activeWaiting.all.length}
           waitDueCount={activeWaiting.dueNow.length}
+          waitRepliedCount={activeWaiting.replied.length}
           onCapture={handleBrainPark}
           onOpenDrawer={() => setBrainParkOpen(true)}
           onOpenWaiting={() => setWaitingOpen(true)}
@@ -759,6 +779,7 @@ const CockpitShell: React.FC<{
             openKitTaskId={openKitTaskId}
             waitCount={activeWaiting.all.length}
             waitDueCount={activeWaiting.dueNow.length}
+            waitRepliedCount={activeWaiting.replied.length}
             onUpdatePrefs={onUpdatePrefs}
             onPinTask={setPinnedTaskId}
             onCompleteTask={handleCompleteTask}
@@ -825,6 +846,24 @@ const CockpitShell: React.FC<{
         </div>
       )}
 
+      {/* Global Search Drawer */}
+      <SearchDrawer
+        open={searchOpen}
+        snapshot={activeSnap}
+        completedHistory={completedHistory}
+        activeWaiting={activeWaiting}
+        activeBrainPark={activeBrainParkItems}
+        rawEnergyPct={prefs.rawEnergyPct}
+        pinnedTaskId={pinnedTaskId}
+        onClose={() => setSearchOpen(false)}
+        onJumpToTask={handlePlugDrainAction}
+        onOpenWaiting={() => setWaitingOpen(true)}
+        onOpenGatekeeper={() => setActiveTab('gatekeeper')}
+        onOpenAutopilot={() => setActiveTab('autopilot')}
+        onReopenCompleted={handleReopenCompleted}
+        onToast={showToast}
+      />
+
       {/* Brain Park Drawer */}
       <BrainParkDrawer
         open={brainParkOpen}
@@ -836,6 +875,7 @@ const CockpitShell: React.FC<{
       {/* Waiting For 72h Drawer */}
       <WaitingForDrawer
         open={waitingOpen}
+        replied={activeWaiting.replied}
         dueNow={activeWaiting.dueNow}
         waitingSoon={activeWaiting.waitingSoon}
         onClose={() => setWaitingOpen(false)}

@@ -11,7 +11,14 @@ import {
 } from 'lucide-react';
 import type { KineticSnapshot, ProjectItem } from '../types/gtd';
 import { useI18n } from '../lib/i18n';
-import { getConfigValue, getTaskTitle, isAutopilotProjectStatus } from '../lib/sheetsApi';
+import {
+  getConfigValue,
+  getProjectNextAction,
+  getProjectOutcome,
+  getProjectTitle,
+  getTaskTitle,
+  isAutopilotProjectStatus,
+} from '../lib/sheetsApi';
 import { copyText } from '../lib/clipboard';
 
 interface GatekeeperViewProps {
@@ -138,19 +145,23 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
                   <div className="text-[10px] font-bold uppercase tracking-wide text-sage-text">
                     {proj.domain} · {proj.code}
                   </div>
-                  <h3 className="text-sm font-extrabold text-ink leading-snug">{proj.title}</h3>
+                  <h3 className="text-sm font-extrabold text-ink leading-snug">
+                    {getProjectTitle(proj, lang)}
+                  </h3>
                 </div>
               </div>
               <p className="text-xs text-ink-muted leading-relaxed">
                 <span className="font-bold text-ink">{t('gatekeeper.outcomeLabel')}: </span>
-                {proj.desired_outcome}
+                {getProjectOutcome(proj, lang)}
               </p>
               <div className="rounded-2xl bg-canvas border border-hairline p-2.5 text-xs">
                 <div className="text-[10px] font-bold text-ink-soft uppercase">
                   {t('gatekeeper.nextStepLabel')}
                 </div>
                 <div className="font-semibold text-ink mt-0.5">
-                  {linkedTask ? getTaskTitle(linkedTask, lang) : t('gatekeeper.noNextStep')}
+                  {linkedTask
+                    ? getTaskTitle(linkedTask, lang)
+                    : getProjectNextAction(proj, lang) || t('gatekeeper.noNextStep')}
                 </div>
               </div>
               {confirmSimplifyCode === proj.code ? (
@@ -210,8 +221,10 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
                 <div className="text-[10px] font-bold text-ink-soft uppercase">
                   {proj.domain} · {proj.code}
                 </div>
-                <div className="text-sm font-bold text-ink">{proj.title}</div>
-                <p className="text-xs text-ink-muted mt-0.5 leading-snug">{proj.desired_outcome}</p>
+                <div className="text-sm font-bold text-ink">{getProjectTitle(proj, lang)}</div>
+                <p className="text-xs text-ink-muted mt-0.5 leading-snug">
+                  {getProjectOutcome(proj, lang)}
+                </p>
               </div>
               <button
                 type="button"
@@ -236,8 +249,12 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
               key={proj.code}
               className="rounded-2xl bg-tealsoft-bg/60 border border-tealsoft-border p-3.5"
             >
-              <div className="text-xs font-bold text-tealsoft-text">{proj.title}</div>
-              <div className="text-[11px] text-tealsoft-text/85 mt-0.5">{proj.scratchpad_notes}</div>
+              <div className="text-xs font-bold text-tealsoft-text">
+                {getProjectTitle(proj, lang)}
+              </div>
+              <div className="text-[11px] text-tealsoft-text/85 mt-0.5">
+                {getProjectNextAction(proj, lang) || proj.scratchpad_notes}
+              </div>
             </div>
           ))}
         </section>
@@ -249,27 +266,31 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
           <h2 className="text-xs font-bold uppercase tracking-wide text-ink-muted px-1">
             {t('gatekeeper.autopilotSection')}
           </h2>
-          {autopilotProjects.map((proj) => (
-            <div
-              key={proj.code}
-              className="rounded-2xl bg-sage-bg/50 border border-sage-border p-3.5 flex items-start justify-between gap-2.5"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="text-[10px] font-bold text-sage-text uppercase">
-                  {proj.domain} · {proj.code}
-                </div>
-                <div className="text-xs font-bold text-ink">{proj.title}</div>
-                {(proj.scratchpad_notes || proj.desired_outcome) && (
-                  <div className="text-[11px] text-ink-muted mt-0.5 leading-snug">
-                    {proj.scratchpad_notes || proj.desired_outcome}
+          {autopilotProjects.map((proj) => {
+            const sub =
+              getProjectNextAction(proj, lang) ||
+              proj.scratchpad_notes ||
+              getProjectOutcome(proj, lang);
+            return (
+              <div
+                key={proj.code}
+                className="rounded-2xl bg-sage-bg/50 border border-sage-border p-3.5 flex items-start justify-between gap-2.5"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="text-[10px] font-bold text-sage-text uppercase">
+                    {proj.domain} · {proj.code}
                   </div>
-                )}
+                  <div className="text-xs font-bold text-ink">{getProjectTitle(proj, lang)}</div>
+                  {sub && (
+                    <div className="text-[11px] text-ink-muted mt-0.5 leading-snug">{sub}</div>
+                  )}
+                </div>
+                <span className="shrink-0 px-2 py-0.5 rounded-full bg-surface border border-sage-border text-sage-text text-[10px] font-bold">
+                  {t('wellnessBreakdown.autopilotProjectBadge')}
+                </span>
               </div>
-              <span className="shrink-0 px-2 py-0.5 rounded-full bg-surface border border-sage-border text-sage-text text-[10px] font-bold">
-                {t('wellnessBreakdown.autopilotProjectBadge')}
-              </span>
-            </div>
-          ))}
+            );
+          })}
         </section>
       )}
 
@@ -428,7 +449,7 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
               </button>
             </div>
             <p className="text-xs text-ink-muted leading-relaxed">
-              {t('gatekeeper.modalBody', { target: swapTarget.title })}
+              {t('gatekeeper.modalBody', { target: getProjectTitle(swapTarget, lang) })}
             </p>
             <div className="space-y-2">
               {activeProjects.map((ap) => (
@@ -442,7 +463,7 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
                       : 'bg-canvas border-hairline text-ink'
                   }`}
                 >
-                  {ap.title}
+                  {getProjectTitle(ap, lang)}
                 </button>
               ))}
             </div>

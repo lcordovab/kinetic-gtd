@@ -8,6 +8,9 @@
  *   thread_id | recipient | subject | sent_at | followup_due_at |
  *   nudge_count | status | updated_at | draft_created
  *
+ * Manual-only rule: `REPLIED` rows remain active in the cockpit until manually
+ * resolved via `RESOLVE_WAITING`, which also removes the `GTD-Wait` Gmail label.
+ *
  * CORS Rule: Browser POST requests send `Content-Type: text/plain;charset=utf-8`
  * with a JSON string body to avoid OPTIONS preflight requests.
  */
@@ -519,10 +522,27 @@ function doPost(e) {
         updateTaskWaitingFallback(ss, resolveFallbackTaskId, "RESOLVE", data, resolvedUpdatedAt);
       }
 
+      var labelRemoved = false;
+      if (matchedResolve && resolveThreadId) {
+        try {
+          var waitLabel = GmailApp.getUserLabelByName("GTD-Wait");
+          if (waitLabel) {
+            var gmailThread = GmailApp.getThreadById(resolveThreadId);
+            if (gmailThread) {
+              gmailThread.removeLabel(waitLabel);
+              labelRemoved = true;
+            }
+          }
+        } catch (gmailLabelErr) {
+          // Keep Sheets resolution resilient if Gmail scope or thread ID is unavailable
+        }
+      }
+
       return jsonResponse({
         status: "success",
         thread_id: resolveThreadId,
-        matched_waiting_for: matchedResolve
+        matched_waiting_for: matchedResolve,
+        label_removed: labelRemoved
       });
     }
 

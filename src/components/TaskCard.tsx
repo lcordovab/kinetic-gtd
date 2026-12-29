@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import type { KitField, Lang, TaskItem } from '../types/gtd';
 import { useI18n } from '../lib/i18n';
-import { getTaskTitle } from '../lib/sheetsApi';
+import { getTaskAnchor, getTaskSilentDecay, getTaskTitle } from '../lib/sheetsApi';
 import { copyText } from '../lib/clipboard';
 
 const LANG_ORDER: Lang[] = ['EN', 'IT', 'ES', 'PT'];
@@ -168,7 +168,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
 
       {/* Cost of Waiting / Unpaid Weight */}
       {(() => {
-        const cleanedSilentDecay = (task.silent_decay_en || '')
+        const cleanedSilentDecay = getTaskSilentDecay(task, cardLang)
           .replace(
             /^(unpaid weight|cost of waiting|peso sospeso|costo dell['’]attesa|pendiente que pesa|costo de esperar|pendência que pesa|custo de esperar)\s*:\s*/i,
             '',
@@ -195,15 +195,19 @@ export const TaskCard: React.FC<TaskCardProps> = ({
       })()}
 
       {/* Long-Horizon Anchor */}
-      {task.anchor_en && (
-        <div className="flex items-start gap-2 text-xs text-sage-text bg-sage-bg/60 border border-sage-border rounded-2xl px-3 py-2">
-          <Anchor className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-          <div className="min-w-0">
-            <span className="font-bold">{t('execute.anchorLabel')}: </span>
-            <span>{task.anchor_en}</span>
+      {(() => {
+        const anchorText = getTaskAnchor(task, cardLang);
+        if (!anchorText) return null;
+        return (
+          <div className="flex items-start gap-2 text-xs text-sage-text bg-sage-bg/60 border border-sage-border rounded-2xl px-3 py-2">
+            <Anchor className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+            <div className="min-w-0">
+              <span className="font-bold">{t('execute.anchorLabel')}: </span>
+              <span>{anchorText}</span>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Copy-Paste Kit (locked to kit_lang) */}
       <div className="rounded-2xl border border-hairline bg-canvas overflow-hidden">

@@ -10,7 +10,7 @@ export interface KitField {
   val: string;
 }
 
-export type WaitingStatus = 'WAITING' | 'DUE_72H' | 'RESOLVED' | 'CANCELLED';
+export type WaitingStatus = 'WAITING' | 'DUE_72H' | 'REPLIED' | 'RESOLVED' | 'CANCELLED';
 export type WaitingSource = 'Waiting_For' | 'Tasks';
 export type DraftCreatedFlag = 'YES' | 'NO';
 
@@ -40,7 +40,13 @@ export interface TaskItem {
   title_es: string;
   title_pt: string;
   silent_decay_en: string;
+  silent_decay_it?: string;
+  silent_decay_es?: string;
+  silent_decay_pt?: string;
   anchor_en: string;
+  anchor_it?: string;
+  anchor_es?: string;
+  anchor_pt?: string;
   kit_lang: Lang;
   kit_fields: KitField[];
   kit_shape: KitShape;
@@ -96,7 +102,21 @@ export interface ProjectItem {
   status: ProjectStatus;
   domain: string;
   title: string;
+  title_en?: string;
+  title_it?: string;
+  title_es?: string;
+  title_pt?: string;
   desired_outcome: string;
+  outcome?: string;
+  outcome_en?: string;
+  outcome_it?: string;
+  outcome_es?: string;
+  outcome_pt?: string;
+  next_action?: string;
+  next_action_en?: string;
+  next_action_it?: string;
+  next_action_es?: string;
+  next_action_pt?: string;
   active_task_id: string;
   scratchpad_notes: string;
 }
@@ -106,7 +126,16 @@ export interface AutopilotItem {
   category: string;
   frequency: string;
   title: string;
+  title_en?: string;
+  title_it?: string;
+  title_es?: string;
+  title_pt?: string;
   details: string;
+  notes?: string;
+  notes_en?: string;
+  notes_it?: string;
+  notes_es?: string;
+  notes_pt?: string;
   status_value: string;
   target_value: string;
 }
@@ -124,8 +153,16 @@ export interface WellnessLogItem {
 export interface PriceWatchItem {
   id: string;
   item: string;
+  item_en?: string;
+  item_it?: string;
+  item_es?: string;
+  item_pt?: string;
   target_condition: string;
   notes: string;
+  notes_en?: string;
+  notes_it?: string;
+  notes_es?: string;
+  notes_pt?: string;
   status: string;
 }
 

@@ -96,14 +96,15 @@ export function isAutopilotProjectStatus(status: ProjectStatus | string): boolea
 
 export function normalizeWaitingStatus(val: unknown): WaitingStatus {
   const s = String(val ?? '').trim().toUpperCase();
-  if (s === 'RESOLVED' || s === 'DONE' || s === 'REPLIED' || s === 'CLOSED') return 'RESOLVED';
+  if (s === 'REPLIED' || s === 'REPLY_RECEIVED') return 'REPLIED';
+  if (s === 'RESOLVED' || s === 'DONE' || s === 'CLOSED') return 'RESOLVED';
   if (s === 'CANCELLED' || s === 'CANCELED' || s === 'DISCARD') return 'CANCELLED';
   if (s === 'DUE_72H' || s === 'DUE' || s === 'OVERDUE' || s === 'OVERDUE_72H') return 'DUE_72H';
   return 'WAITING';
 }
 
 export function isWaitingStatusActive(status: WaitingStatus): boolean {
-  return status === 'WAITING' || status === 'DUE_72H';
+  return status === 'WAITING' || status === 'DUE_72H' || status === 'REPLIED';
 }
 
 export function normalizeDraftCreated(val: unknown): DraftCreatedFlag {
@@ -323,6 +324,28 @@ function stripWaitPrefix(title: string): string {
   return title.replace(/^\s*\[?\s*WAIT\s*\]?\s*[:\-–—]?\s*/i, '').trim() || title.trim();
 }
 
+export function resolveWaitingThreadUrl(val: string): string | null {
+  const trimmed = String(val ?? '').trim();
+  if (!trimmed) return null;
+  if (/^https?:\/\/\S+$/i.test(trimmed)) return trimmed;
+  if (/^[0-9a-f]{12,32}$/i.test(trimmed)) {
+    return `https://mail.google.com/mail/#all/${encodeURIComponent(trimmed)}`;
+  }
+  return null;
+}
+
+export function getWaitingGmailUrl(
+  item: Pick<WaitingForItem, 'thread_ref' | 'subject' | 'recipient'>,
+): string {
+  const direct = resolveWaitingThreadUrl(item.thread_ref);
+  if (direct) return direct;
+  const query = cleanStr(item.subject) || cleanStr(item.recipient);
+  if (query) {
+    return `https://mail.google.com/mail/#search/${encodeURIComponent(query)}`;
+  }
+  return 'https://mail.google.com/mail/#inbox';
+}
+
 export function computeWaitingTiming(
   item: Pick<WaitingForItem, 'sent_at' | 'followup_due_at'> & Partial<Pick<WaitingForItem, 'status'>>,
   nowMs: number = Date.now(),
@@ -340,6 +363,17 @@ export function computeWaitingTiming(
   const dueAtMs = parsedDue > 0 ? parsedDue : sentAtMs + FOLLOWUP_WINDOW_MS;
 
   const elapsedHours = Math.max(0, (nowMs - sentAtMs) / 3_600_000);
+  if (item.status === 'REPLIED') {
+    return {
+      sentAtMs,
+      dueAtMs,
+      elapsedHours,
+      hoursRemaining: 0,
+      overdueHours: 0,
+      isOverdue72h: false,
+    };
+  }
+
   const rawHoursRemaining = (dueAtMs - nowMs) / 3_600_000;
   const isOverdue72h = rawHoursRemaining <= 0 || item.status === 'DUE_72H';
   const hoursRemaining = isOverdue72h ? 0 : rawHoursRemaining;
@@ -474,6 +508,7 @@ export function getActiveWaitingItems(
   snapshot: Pick<KineticSnapshot, 'tasks' | 'waitingFor'>,
   nowMs: number = Date.now(),
 ): {
+  replied: NormalizedWaitingEntry[];
   dueNow: NormalizedWaitingEntry[];
   waitingSoon: NormalizedWaitingEntry[];
   all: NormalizedWaitingEntry[];
@@ -532,18 +567,27 @@ export function getActiveWaitingItems(
     timing: computeWaitingTiming(item, nowMs),
   }));
 
+  const replied = entries
+    .filter((e) => e.item.status === 'REPLIED')
+    .sort((a, b) => {
+      const bTs = parseTimestampMs(b.item.updated_at || b.item.sent_at);
+      const aTs = parseTimestampMs(a.item.updated_at || a.item.sent_at);
+      return bTs - aTs;
+    });
+
   const dueNow = entries
-    .filter((e) => e.timing.isOverdue72h)
+    .filter((e) => e.item.status !== 'REPLIED' && e.timing.isOverdue72h)
     .sort((a, b) => a.timing.dueAtMs - b.timing.dueAtMs);
 
   const waitingSoon = entries
-    .filter((e) => !e.timing.isOverdue72h)
+    .filter((e) => e.item.status !== 'REPLIED' && !e.timing.isOverdue72h)
     .sort((a, b) => a.timing.dueAtMs - b.timing.dueAtMs);
 
   return {
+    replied,
     dueNow,
     waitingSoon,
-    all: [...dueNow, ...waitingSoon],
+    all: [...replied, ...dueNow, ...waitingSoon],
   };
 }
 
@@ -553,9 +597,20 @@ export function parseAutopilotCounter(val: string): number | null {
 }
 
 export function isDailyCareAutopilotItem(
-  item: Pick<AutopilotItem, 'category' | 'frequency' | 'title'>,
+  item: Pick<AutopilotItem, 'category' | 'frequency' | 'title'> &
+    Partial<Pick<AutopilotItem, 'title_en' | 'title_it' | 'title_es' | 'title_pt'>>,
 ): boolean {
-  const haystack = `${item.category ?? ''} ${item.title ?? ''}`.toLowerCase();
+  const haystack = [
+    item.category,
+    item.title,
+    item.title_en,
+    item.title_it,
+    item.title_es,
+    item.title_pt,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
   return (
     haystack.includes('health floor') ||
     haystack.includes('couple care') ||
@@ -595,7 +650,7 @@ const INACTIVE_AUTOPILOT_STATUSES = new Set(['ARCHIVED', 'DISABLED', 'INACTIVE',
 
 export function getActiveAutopilotItems(items: AutopilotItem[]): AutopilotItem[] {
   return (items ?? []).filter((item) => {
-    if (!cleanStr(item.title)) return false;
+    if (!cleanStr(getAutopilotTitle(item, 'EN'))) return false;
     const statusUpper = cleanStr(item.status_value).toUpperCase();
     return !INACTIVE_AUTOPILOT_STATUSES.has(statusUpper);
   });
@@ -1147,6 +1202,11 @@ export function getCompletedHistory(
   };
 }
 
+function optLocalizedStr(val: unknown): string | undefined {
+  const s = cleanStr(val);
+  return s ? s : undefined;
+}
+
 function normalizeTask(row: Record<string, unknown>): TaskItem {
   const { fields, shape, waitingMeta } = parseKitJson(row.kit_json);
   const sent_at = cleanStr(row.sent_at) || waitingMeta?.sent_at || undefined;
@@ -1161,6 +1221,13 @@ function normalizeTask(row: Record<string, unknown>): TaskItem {
     normalizeOptionalLang(row.recipient_lang) ?? waitingMeta?.recipient_lang;
   const recipient = cleanStr(row.recipient) || waitingMeta?.recipient || undefined;
 
+  const silent_decay_it = optLocalizedStr(row.silent_decay_it);
+  const silent_decay_es = optLocalizedStr(row.silent_decay_es);
+  const silent_decay_pt = optLocalizedStr(row.silent_decay_pt);
+  const anchor_it = optLocalizedStr(row.anchor_it);
+  const anchor_es = optLocalizedStr(row.anchor_es);
+  const anchor_pt = optLocalizedStr(row.anchor_pt);
+
   return {
     id: String(row.id ?? ''),
     status: normalizeTaskStatus(row.status),
@@ -1172,12 +1239,18 @@ function normalizeTask(row: Record<string, unknown>): TaskItem {
     burn_rate_eur_wk: toNum(row.burn_rate_eur_wk, 0),
     days_open: toNum(row.days_open, 0),
     project_code: String(row.project_code ?? 'NONE'),
-    title_en: String(row.title_en ?? ''),
-    title_it: String(row.title_it ?? row.title_en ?? ''),
-    title_es: String(row.title_es ?? row.title_en ?? ''),
-    title_pt: String(row.title_pt ?? row.title_en ?? ''),
-    silent_decay_en: String(row.silent_decay_en ?? ''),
-    anchor_en: String(row.anchor_en ?? ''),
+    title_en: cleanStr(row.title_en ?? row.title),
+    title_it: cleanStr(row.title_it),
+    title_es: cleanStr(row.title_es),
+    title_pt: cleanStr(row.title_pt),
+    silent_decay_en: cleanStr(row.silent_decay_en ?? row.silent_decay),
+    ...(silent_decay_it ? { silent_decay_it } : {}),
+    ...(silent_decay_es ? { silent_decay_es } : {}),
+    ...(silent_decay_pt ? { silent_decay_pt } : {}),
+    anchor_en: cleanStr(row.anchor_en ?? row.anchor),
+    ...(anchor_it ? { anchor_it } : {}),
+    ...(anchor_es ? { anchor_es } : {}),
+    ...(anchor_pt ? { anchor_pt } : {}),
     kit_lang: normalizeLang(row.kit_lang),
     kit_fields: fields,
     kit_shape: shape,
@@ -1204,27 +1277,79 @@ function normalizeSnapshot(raw: Record<string, unknown>): KineticSnapshot {
 
   const projects: ProjectItem[] = (tabs.Projects ?? [])
     .filter((r) => r && String(r.code ?? '').trim() !== '')
-    .map((r) => ({
-      code: String(r.code ?? ''),
-      status: normalizeProjectStatus(r.status),
-      domain: String(r.domain ?? ''),
-      title: String(r.title ?? ''),
-      desired_outcome: String(r.desired_outcome ?? ''),
-      active_task_id: String(r.active_task_id ?? ''),
-      scratchpad_notes: String(r.scratchpad_notes ?? ''),
-    }));
+    .map((r) => {
+      const title_en = optLocalizedStr(r.title_en);
+      const title_it = optLocalizedStr(r.title_it);
+      const title_es = optLocalizedStr(r.title_es);
+      const title_pt = optLocalizedStr(r.title_pt);
+      const outcome = optLocalizedStr(r.outcome);
+      const outcome_en = optLocalizedStr(r.outcome_en ?? r.desired_outcome_en);
+      const outcome_it = optLocalizedStr(r.outcome_it ?? r.desired_outcome_it);
+      const outcome_es = optLocalizedStr(r.outcome_es ?? r.desired_outcome_es);
+      const outcome_pt = optLocalizedStr(r.outcome_pt ?? r.desired_outcome_pt);
+      const next_action = optLocalizedStr(r.next_action);
+      const next_action_en = optLocalizedStr(r.next_action_en);
+      const next_action_it = optLocalizedStr(r.next_action_it);
+      const next_action_es = optLocalizedStr(r.next_action_es);
+      const next_action_pt = optLocalizedStr(r.next_action_pt);
+
+      return {
+        code: String(r.code ?? ''),
+        status: normalizeProjectStatus(r.status),
+        domain: String(r.domain ?? ''),
+        title: cleanStr(r.title),
+        ...(title_en ? { title_en } : {}),
+        ...(title_it ? { title_it } : {}),
+        ...(title_es ? { title_es } : {}),
+        ...(title_pt ? { title_pt } : {}),
+        desired_outcome: cleanStr(r.desired_outcome ?? r.outcome),
+        ...(outcome ? { outcome } : {}),
+        ...(outcome_en ? { outcome_en } : {}),
+        ...(outcome_it ? { outcome_it } : {}),
+        ...(outcome_es ? { outcome_es } : {}),
+        ...(outcome_pt ? { outcome_pt } : {}),
+        ...(next_action ? { next_action } : {}),
+        ...(next_action_en ? { next_action_en } : {}),
+        ...(next_action_it ? { next_action_it } : {}),
+        ...(next_action_es ? { next_action_es } : {}),
+        ...(next_action_pt ? { next_action_pt } : {}),
+        active_task_id: String(r.active_task_id ?? ''),
+        scratchpad_notes: String(r.scratchpad_notes ?? ''),
+      };
+    });
 
   const autopilot: AutopilotItem[] = (tabs.Autopilot ?? [])
     .filter((r) => r && String(r.id ?? '').trim() !== '')
-    .map((r) => ({
-      id: String(r.id ?? ''),
-      category: String(r.category ?? ''),
-      frequency: String(r.frequency ?? ''),
-      title: String(r.title ?? ''),
-      details: String(r.details ?? ''),
-      status_value: String(r.status_value ?? '0'),
-      target_value: String(r.target_value ?? '1'),
-    }));
+    .map((r) => {
+      const title_en = optLocalizedStr(r.title_en);
+      const title_it = optLocalizedStr(r.title_it);
+      const title_es = optLocalizedStr(r.title_es);
+      const title_pt = optLocalizedStr(r.title_pt);
+      const notes = optLocalizedStr(r.notes);
+      const notes_en = optLocalizedStr(r.notes_en ?? r.details_en);
+      const notes_it = optLocalizedStr(r.notes_it ?? r.details_it);
+      const notes_es = optLocalizedStr(r.notes_es ?? r.details_es);
+      const notes_pt = optLocalizedStr(r.notes_pt ?? r.details_pt);
+
+      return {
+        id: String(r.id ?? ''),
+        category: String(r.category ?? ''),
+        frequency: String(r.frequency ?? ''),
+        title: cleanStr(r.title),
+        ...(title_en ? { title_en } : {}),
+        ...(title_it ? { title_it } : {}),
+        ...(title_es ? { title_es } : {}),
+        ...(title_pt ? { title_pt } : {}),
+        details: cleanStr(r.details ?? r.notes),
+        ...(notes ? { notes } : {}),
+        ...(notes_en ? { notes_en } : {}),
+        ...(notes_it ? { notes_it } : {}),
+        ...(notes_es ? { notes_es } : {}),
+        ...(notes_pt ? { notes_pt } : {}),
+        status_value: String(r.status_value ?? '0'),
+        target_value: String(r.target_value ?? '1'),
+      };
+    });
 
   const wellnessLog: WellnessLogItem[] = (tabs.Wellness_Log ?? [])
     .filter((r) => r && (r.date || r.notes || r.week_label))
@@ -1240,13 +1365,32 @@ function normalizeSnapshot(raw: Record<string, unknown>): KineticSnapshot {
 
   const priceWatch: PriceWatchItem[] = (tabs.Price_Watch ?? [])
     .filter((r) => r && String(r.id ?? '').trim() !== '')
-    .map((r) => ({
-      id: String(r.id ?? ''),
-      item: String(r.item ?? ''),
-      target_condition: String(r.target_condition ?? ''),
-      notes: String(r.notes ?? ''),
-      status: String(r.status ?? 'WATCHING').toUpperCase(),
-    }));
+    .map((r) => {
+      const item_en = optLocalizedStr(r.item_en);
+      const item_it = optLocalizedStr(r.item_it);
+      const item_es = optLocalizedStr(r.item_es);
+      const item_pt = optLocalizedStr(r.item_pt);
+      const notes_en = optLocalizedStr(r.notes_en);
+      const notes_it = optLocalizedStr(r.notes_it);
+      const notes_es = optLocalizedStr(r.notes_es);
+      const notes_pt = optLocalizedStr(r.notes_pt);
+
+      return {
+        id: String(r.id ?? ''),
+        item: cleanStr(r.item),
+        ...(item_en ? { item_en } : {}),
+        ...(item_it ? { item_it } : {}),
+        ...(item_es ? { item_es } : {}),
+        ...(item_pt ? { item_pt } : {}),
+        target_condition: String(r.target_condition ?? ''),
+        notes: cleanStr(r.notes),
+        ...(notes_en ? { notes_en } : {}),
+        ...(notes_it ? { notes_it } : {}),
+        ...(notes_es ? { notes_es } : {}),
+        ...(notes_pt ? { notes_pt } : {}),
+        status: String(r.status ?? 'WATCHING').toUpperCase(),
+      };
+    });
 
   const brainPark: BrainParkItem[] = normalizeBrainParkList(tabs.Brain_Park);
 
@@ -1437,15 +1581,212 @@ export async function flushQueue(creds: VaultCredentials): Promise<QueuedMutatio
   return remaining;
 }
 
-export function getTaskTitle(task: TaskItem, lang: Lang): string {
-  switch (lang) {
-    case 'IT':
-      return task.title_it || task.title_en;
-    case 'ES':
-      return task.title_es || task.title_en;
-    case 'PT':
-      return task.title_pt || task.title_en;
-    default:
-      return task.title_en;
+export interface LocalizedValues {
+  en?: string;
+  it?: string;
+  es?: string;
+  pt?: string;
+  fallback?: string;
+}
+
+export function pickLocalizedField(values: LocalizedValues, lang: Lang): string {
+  const byLang =
+    lang === 'IT'
+      ? values.it
+      : lang === 'ES'
+        ? values.es
+        : lang === 'PT'
+          ? values.pt
+          : values.en;
+
+  const candidates = [
+    byLang,
+    values.en,
+    values.fallback,
+    values.it,
+    values.es,
+    values.pt,
+  ];
+  for (const c of candidates) {
+    const cleaned = cleanStr(c);
+    if (cleaned) return cleaned;
   }
+  return '';
+}
+
+export function getTaskTitle(task: TaskItem, lang: Lang): string {
+  return pickLocalizedField(
+    {
+      en: task.title_en,
+      it: task.title_it,
+      es: task.title_es,
+      pt: task.title_pt,
+      fallback: task.id,
+    },
+    lang,
+  );
+}
+
+export function getTaskSilentDecay(task: TaskItem, lang: Lang): string {
+  return pickLocalizedField(
+    {
+      en: task.silent_decay_en,
+      it: task.silent_decay_it,
+      es: task.silent_decay_es,
+      pt: task.silent_decay_pt,
+    },
+    lang,
+  );
+}
+
+export function getTaskAnchor(task: TaskItem, lang: Lang): string {
+  return pickLocalizedField(
+    {
+      en: task.anchor_en,
+      it: task.anchor_it,
+      es: task.anchor_es,
+      pt: task.anchor_pt,
+    },
+    lang,
+  );
+}
+
+export function getProjectTitle(project: ProjectItem, lang: Lang): string {
+  return pickLocalizedField(
+    {
+      en: project.title_en,
+      it: project.title_it,
+      es: project.title_es,
+      pt: project.title_pt,
+      fallback: project.title || project.code,
+    },
+    lang,
+  );
+}
+
+export function getProjectOutcome(project: ProjectItem, lang: Lang): string {
+  return pickLocalizedField(
+    {
+      en: project.outcome_en,
+      it: project.outcome_it,
+      es: project.outcome_es,
+      pt: project.outcome_pt,
+      fallback: project.outcome || project.desired_outcome,
+    },
+    lang,
+  );
+}
+
+export function getProjectNextAction(project: ProjectItem, lang: Lang): string {
+  return pickLocalizedField(
+    {
+      en: project.next_action_en,
+      it: project.next_action_it,
+      es: project.next_action_es,
+      pt: project.next_action_pt,
+      fallback: project.next_action,
+    },
+    lang,
+  );
+}
+
+export function getAutopilotTitle(item: AutopilotItem, lang: Lang): string {
+  return pickLocalizedField(
+    {
+      en: item.title_en,
+      it: item.title_it,
+      es: item.title_es,
+      pt: item.title_pt,
+      fallback: item.title || item.id,
+    },
+    lang,
+  );
+}
+
+export function getAutopilotNotes(item: AutopilotItem, lang: Lang): string {
+  return pickLocalizedField(
+    {
+      en: item.notes_en,
+      it: item.notes_it,
+      es: item.notes_es,
+      pt: item.notes_pt,
+      fallback: item.notes || item.details,
+    },
+    lang,
+  );
+}
+
+export function getPriceWatchItemName(pw: PriceWatchItem, lang: Lang): string {
+  return pickLocalizedField(
+    {
+      en: pw.item_en,
+      it: pw.item_it,
+      es: pw.item_es,
+      pt: pw.item_pt,
+      fallback: pw.item || pw.id,
+    },
+    lang,
+  );
+}
+
+export function getPriceWatchNotes(pw: PriceWatchItem, lang: Lang): string {
+  return pickLocalizedField(
+    {
+      en: pw.notes_en,
+      it: pw.notes_it,
+      es: pw.notes_es,
+      pt: pw.notes_pt,
+      fallback: pw.notes,
+    },
+    lang,
+  );
+}
+
+export function getActiveEnergyTier(rawEnergyPct: number): EnergyLevel {
+  if (rawEnergyPct <= 35) return 'E-Low';
+  if (rawEnergyPct <= 70) return 'E-Mid';
+  return 'E-High';
+}
+
+export interface ShieldedTaskEntry {
+  task: TaskItem;
+  reasonKey: string;
+  shieldType: 'energy' | 'cap';
+}
+
+export function partitionExecuteTasks(
+  activeTasks: TaskItem[],
+  rawEnergyPct: number,
+  pinnedTaskId: string | null,
+): {
+  activeTier: EnergyLevel;
+  visibleTasks: TaskItem[];
+  visibleIds: Set<string>;
+  shieldedTasks: ShieldedTaskEntry[];
+} {
+  const activeTier = getActiveEnergyTier(rawEnergyPct);
+  const pinned = pinnedTaskId ? activeTasks.find((tk) => tk.id === pinnedTaskId) : undefined;
+  const matched = activeTasks
+    .filter((tk) => tk.id !== pinned?.id && tk.energy === activeTier)
+    .sort((a, b) => b.decay * 10 + b.burn_rate_eur_wk - (a.decay * 10 + a.burn_rate_eur_wk));
+
+  const combined = pinned ? [pinned, ...matched] : matched;
+  const visibleTasks = combined.slice(0, 3);
+  const visibleIds = new Set(visibleTasks.map((v) => v.id));
+
+  const order: Record<EnergyLevel, number> = { 'E-Low': 1, 'E-Mid': 2, 'E-High': 3 };
+  const shieldedTasks: ShieldedTaskEntry[] = activeTasks
+    .filter((tk) => !visibleIds.has(tk.id))
+    .map((tk) => {
+      if (tk.energy !== activeTier) {
+        const reasonKey =
+          order[tk.energy] > order[activeTier]
+            ? 'execute.shieldedReasonLow'
+            : 'execute.shieldedReasonHigh';
+        return { task: tk, reasonKey, shieldType: 'energy' as const };
+      }
+      return { task: tk, reasonKey: 'execute.shieldedReasonBudget', shieldType: 'cap' as const };
+    });
+
+  return { activeTier, visibleTasks, visibleIds, shieldedTasks };
 }

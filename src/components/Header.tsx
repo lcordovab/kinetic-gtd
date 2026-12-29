@@ -1,5 +1,5 @@
 import React from 'react';
-import { RefreshCw, Settings, WifiOff, CheckCircle2, Sparkles } from 'lucide-react';
+import { RefreshCw, Search, Settings, WifiOff, CheckCircle2, Sparkles } from 'lucide-react';
 import type { Lang, SyncState } from '../types/gtd';
 import { useI18n } from '../lib/i18n';
 
@@ -7,6 +7,7 @@ interface HeaderProps {
   syncState: SyncState;
   queuedCount: number;
   onRefresh: () => void;
+  onOpenSearch: () => void;
   onOpenSettings: () => void;
 }
 
@@ -16,6 +17,7 @@ export const Header: React.FC<HeaderProps> = ({
   syncState,
   queuedCount,
   onRefresh,
+  onOpenSearch,
   onOpenSettings,
 }) => {
   const { lang, setLang, t } = useI18n();
@@ -44,9 +46,9 @@ export const Header: React.FC<HeaderProps> = ({
   }[syncState];
 
   return (
-    <header className="w-full bg-surface/95 backdrop-blur border-b border-hairline px-2.5 py-2">
-      <div className="max-w-lg mx-auto flex items-center justify-between gap-1.5">
-        <div className="flex items-center gap-2 min-w-0">
+    <header className="w-full bg-surface/95 backdrop-blur border-b border-hairline px-2 py-2 sm:px-2.5">
+      <div className="max-w-lg mx-auto flex items-center justify-between gap-1">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
           <div className="w-8 h-8 rounded-xl bg-accent text-white flex items-center justify-center shrink-0">
             <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5">
               <path d="M3 12h4l3-6 4 12 3-6h4" strokeLinecap="round" strokeLinejoin="round" />
@@ -78,7 +80,7 @@ export const Header: React.FC<HeaderProps> = ({
                 key={l}
                 type="button"
                 onClick={() => setLang(l)}
-                className={`min-w-[27px] h-[34px] px-0.5 rounded-lg text-[10px] font-bold transition-colors ${
+                className={`min-w-[24px] sm:min-w-[27px] h-[34px] px-0.5 rounded-lg text-[10px] font-bold transition-colors ${
                   lang === l ? 'bg-accent text-white shadow-sm' : 'text-ink-muted hover:text-ink'
                 }`}
               >
@@ -88,11 +90,20 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
           <button
             type="button"
+            onClick={onOpenSearch}
+            aria-label={t('search.openAria')}
+            title={t('search.shortcutTitle')}
+            className="min-w-[36px] sm:min-w-[40px] min-h-[44px] flex items-center justify-center rounded-xl text-ink-muted hover:text-ink hover:bg-canvas transition-colors"
+          >
+            <Search className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
+          </button>
+          <button
+            type="button"
             onClick={onOpenSettings}
             aria-label={t('settings.title')}
-            className="min-w-[40px] min-h-[44px] flex items-center justify-center rounded-xl text-ink-muted hover:text-ink hover:bg-canvas transition-colors"
+            className="min-w-[36px] sm:min-w-[40px] min-h-[44px] flex items-center justify-center rounded-xl text-ink-muted hover:text-ink hover:bg-canvas transition-colors"
           >
-            <Settings className="w-5 h-5" />
+            <Settings className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
           </button>
         </div>
       </div>
