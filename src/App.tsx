@@ -771,6 +771,24 @@ const CockpitShell: React.FC<{
           />
         )}
 
+        {activeTab === 'autopilot' && (
+          <AutopilotView
+            snapshot={activeSnap}
+            prefs={prefs}
+            onUpdatePrefs={onUpdatePrefs}
+            onUpdateAutopilot={handleUpdateAutopilot}
+          />
+        )}
+
+        {activeTab === 'gatekeeper' && (
+          <GatekeeperView
+            snapshot={activeSnap}
+            onSimplifyProject={handleSimplifyProject}
+            onActivateProject={handleActivateProject}
+            onToast={showToast}
+          />
+        )}
+
         {activeTab === 'execute' && (
           <ExecuteNowView
             snapshot={activeSnap}
@@ -787,24 +805,6 @@ const CockpitShell: React.FC<{
             onUpdateKit={handleUpdateKit}
             onOpenWaiting={() => setWaitingOpen(true)}
             onToast={showToast}
-          />
-        )}
-
-        {activeTab === 'gatekeeper' && (
-          <GatekeeperView
-            snapshot={activeSnap}
-            onSimplifyProject={handleSimplifyProject}
-            onActivateProject={handleActivateProject}
-            onToast={showToast}
-          />
-        )}
-
-        {activeTab === 'autopilot' && (
-          <AutopilotView
-            snapshot={activeSnap}
-            prefs={prefs}
-            onUpdatePrefs={onUpdatePrefs}
-            onUpdateAutopilot={handleUpdateAutopilot}
           />
         )}
 

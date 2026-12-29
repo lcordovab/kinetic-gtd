@@ -1,6 +1,6 @@
 import React from 'react';
 import { HeartPulse, Zap, Shield, Repeat, Wind } from 'lucide-react';
-import type { TabId } from '../types/gtd';
+import { PRIMARY_TAB_ORDER, type TabId } from '../types/gtd';
 import { useI18n } from '../lib/i18n';
 
 interface BottomNavProps {
@@ -8,13 +8,18 @@ interface BottomNavProps {
   onSelect: (tab: TabId) => void;
 }
 
-const ITEMS: { id: TabId; icon: React.ComponentType<{ className?: string }>; labelKey: string }[] = [
-  { id: 'wellness', icon: HeartPulse, labelKey: 'nav.wellness' },
-  { id: 'execute', icon: Zap, labelKey: 'nav.execute' },
-  { id: 'gatekeeper', icon: Shield, labelKey: 'nav.gatekeeper' },
-  { id: 'autopilot', icon: Repeat, labelKey: 'nav.autopilot' },
-  { id: 'focus', icon: Wind, labelKey: 'nav.focus' },
-];
+const TAB_META: Record<
+  TabId,
+  { icon: React.ComponentType<{ className?: string }>; labelKey: string }
+> = {
+  wellness: { icon: HeartPulse, labelKey: 'nav.wellness' },
+  autopilot: { icon: Repeat, labelKey: 'nav.autopilot' },
+  gatekeeper: { icon: Shield, labelKey: 'nav.gatekeeper' },
+  execute: { icon: Zap, labelKey: 'nav.execute' },
+  focus: { icon: Wind, labelKey: 'nav.focus' },
+};
+
+const ITEMS = PRIMARY_TAB_ORDER.map((id) => ({ id, ...TAB_META[id] }));
 
 export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelect }) => {
   const { t } = useI18n();
@@ -29,8 +34,9 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelect }) => 
             <button
               key={item.id}
               type="button"
+              aria-current={active ? 'page' : undefined}
               onClick={() => onSelect(item.id)}
-              className={`min-h-[54px] flex flex-col items-center justify-center gap-0.5 rounded-2xl transition-colors ${
+              className={`min-w-0 px-0.5 min-h-[54px] flex flex-col items-center justify-center gap-0.5 rounded-2xl transition-colors ${
                 active ? 'text-accent bg-tealsoft-bg/60' : 'text-ink-soft hover:text-ink'
               }`}
             >

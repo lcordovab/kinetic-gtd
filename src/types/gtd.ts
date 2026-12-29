@@ -1,5 +1,12 @@
 export type Lang = 'EN' | 'IT' | 'ES' | 'PT';
-export type TabId = 'wellness' | 'execute' | 'gatekeeper' | 'autopilot' | 'focus';
+export const PRIMARY_TAB_ORDER = [
+  'wellness',
+  'autopilot',
+  'gatekeeper',
+  'execute',
+  'focus',
+] as const;
+export type TabId = (typeof PRIMARY_TAB_ORDER)[number];
 export type EnergyLevel = 'E-Low' | 'E-Mid' | 'E-High';
 export type TaskStatus = 'ACTIVE' | 'WAIT' | 'DONE' | 'PARKED';
 export type ProjectStatus = 'ACTIVE' | 'PARKED' | 'COMPLETED' | 'SIMPLIFIED' | 'AUTOPILOT' | 'GRADUATED';

@@ -2,13 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import type {
-  AutopilotItem,
-  PriceWatchItem,
-  ProjectItem,
-  TaskItem,
-  WaitingForItem,
-  WellnessLogItem,
+import {
+  PRIMARY_TAB_ORDER,
+  type AutopilotItem,
+  type PriceWatchItem,
+  type ProjectItem,
+  type TaskItem,
+  type WaitingForItem,
+  type WellnessLogItem,
 } from '../src/types/gtd';
 import {
   WELLNESS_DEBOUNCE_WINDOW_MS,
@@ -741,4 +742,22 @@ test('4-language picker falls back gracefully: active lang -> EN -> legacy colum
   assert.equal(getPriceWatchItemName(pw, 'IT'), 'Legacy Item');
   assert.equal(getPriceWatchNotes(pw, 'ES'), 'Notas ES');
   assert.equal(getPriceWatchNotes(pw, 'EN'), 'Legacy Notes');
+});
+
+test('Primary navigation tab order matches spec and has non-empty labels in all 4 locales', () => {
+  assert.deepEqual(PRIMARY_TAB_ORDER, ['wellness', 'autopilot', 'gatekeeper', 'execute', 'focus']);
+  assert.equal(PRIMARY_TAB_ORDER[0], 'wellness');
+
+  const baseDir = path.resolve(process.cwd(), 'src/locales');
+  for (const lang of ['en', 'it', 'es', 'pt']) {
+    const json = JSON.parse(fs.readFileSync(path.join(baseDir, `${lang}.json`), 'utf8')) as {
+      nav?: Record<string, string>;
+    };
+    assert.ok(json.nav, `Missing nav object in ${lang}.json`);
+    for (const id of PRIMARY_TAB_ORDER) {
+      const label = json.nav?.[id];
+      assert.equal(typeof label, 'string', `Missing nav.${id} in ${lang}.json`);
+      assert.ok(label.trim().length > 0, `Empty nav.${id} in ${lang}.json`);
+    }
+  }
 });
