@@ -18,6 +18,7 @@ import type {
   Lang,
   MilestoneItem,
   NormalizedWaitingEntry,
+  PartitionedWaitingItems,
   PriceWatchItem,
   ProjectItem,
   ProjectStatus,
@@ -27,10 +28,12 @@ import type {
   TaskItem,
   TaskStatus,
   VaultCredentials,
+  WaitingDateTiming,
   WaitingForItem,
   WaitingMetadata,
   WaitingStatus,
   WaitingTiming,
+  WaitingType,
   WellnessLogItem,
 } from '../types/gtd';
 import { getStorageKeys } from './vault';
@@ -104,6 +107,41 @@ export function normalizeWaitingStatus(val: unknown): WaitingStatus {
   if (s === 'CANCELLED' || s === 'CANCELED' || s === 'DISCARD') return 'CANCELLED';
   if (s === 'DUE_72H' || s === 'DUE' || s === 'OVERDUE' || s === 'OVERDUE_72H') return 'DUE_72H';
   return 'WAITING';
+}
+
+export function normalizeWaitingType(val: unknown): WaitingType | undefined {
+  const s = String(val ?? '').trim().toUpperCase().replace(/[\s-]+/g, '_');
+  if (!s) return undefined;
+  if (s === 'FOLLOW_UP' || s === 'FOLLOWUP' || s === 'EMAIL' || s === '72H') {
+    return 'FOLLOW_UP';
+  }
+  if (
+    s === 'WAITING_DATE' ||
+    s === 'WAIT_DATE' ||
+    s === 'WAITING_BY_DATE' ||
+    s === 'BY_DATE' ||
+    s === 'DATE'
+  ) {
+    return 'WAITING_DATE';
+  }
+  return undefined;
+}
+
+export function isGmailHexThreadRef(val: unknown): boolean {
+  return /^[0-9a-f]{12,32}$/i.test(cleanStr(val));
+}
+
+export function resolveWaitingType(item: {
+  wait_type?: WaitingType | string;
+  wait_until_date?: string;
+  source?: string;
+  thread_ref?: string;
+}): WaitingType {
+  const explicit = normalizeWaitingType(item.wait_type);
+  if (explicit) return explicit;
+  if (normalizeIsoDateOnly(item.wait_until_date)) return 'WAITING_DATE';
+  if (item.source === 'Tasks' && !isGmailHexThreadRef(item.thread_ref)) return 'WAITING_DATE';
+  return 'FOLLOW_UP';
 }
 
 export function isWaitingStatusActive(status: WaitingStatus): boolean {
@@ -200,6 +238,8 @@ function toNonNegInt(val: unknown, fallback = 0): number {
 function parseWaitingMetadataObj(raw: unknown): WaitingMetadata | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const rec = raw as Record<string, unknown>;
+  const wait_type = normalizeWaitingType(rec.wait_type);
+  const wait_until_date = normalizeIsoDateOnly(rec.wait_until_date ?? rec.target_date ?? rec.wait_date);
   const sent_at = cleanStr(rec.sent_at);
   const followup_due_at = cleanStr(rec.followup_due_at);
   const thread_ref = cleanStr(rec.thread_ref);
@@ -210,6 +250,8 @@ function parseWaitingMetadataObj(raw: unknown): WaitingMetadata | undefined {
   const nudge_count = hasNudge ? toNonNegInt(rec.nudge_count, 0) : undefined;
 
   if (
+    !wait_type &&
+    !wait_until_date &&
     !sent_at &&
     !followup_due_at &&
     nudge_count === undefined &&
@@ -222,6 +264,8 @@ function parseWaitingMetadataObj(raw: unknown): WaitingMetadata | undefined {
   }
 
   return {
+    ...(wait_type ? { wait_type } : {}),
+    ...(wait_until_date ? { wait_until_date } : {}),
     ...(sent_at ? { sent_at } : {}),
     ...(followup_due_at ? { followup_due_at } : {}),
     ...(nudge_count !== undefined ? { nudge_count } : {}),
@@ -279,6 +323,8 @@ export function parseKitJson(raw: unknown): {
 
 export function extractTaskWaitingMetadata(task: TaskItem): WaitingMetadata | undefined {
   return parseWaitingMetadataObj({
+    wait_type: task.wait_type,
+    wait_until_date: task.wait_until_date,
     sent_at: task.sent_at,
     followup_due_at: task.followup_due_at,
     nudge_count: task.nudge_count,
@@ -331,7 +377,7 @@ export function resolveWaitingThreadUrl(val: string): string | null {
   const trimmed = String(val ?? '').trim();
   if (!trimmed) return null;
   if (/^https?:\/\/\S+$/i.test(trimmed)) return trimmed;
-  if (/^[0-9a-f]{12,32}$/i.test(trimmed)) {
+  if (isGmailHexThreadRef(trimmed)) {
     return `https://mail.google.com/mail/#all/${encodeURIComponent(trimmed)}`;
   }
   return null;
@@ -350,7 +396,8 @@ export function getWaitingGmailUrl(
 }
 
 export function computeWaitingTiming(
-  item: Pick<WaitingForItem, 'sent_at' | 'followup_due_at'> & Partial<Pick<WaitingForItem, 'status'>>,
+  item: Pick<WaitingForItem, 'sent_at' | 'followup_due_at'> &
+    Partial<Pick<WaitingForItem, 'status' | 'wait_type' | 'wait_until_date' | 'source' | 'thread_ref'>>,
   nowMs: number = Date.now(),
 ): WaitingTiming {
   const parsedSent = parseTimestampMs(item.sent_at);
@@ -363,9 +410,21 @@ export function computeWaitingTiming(
         ? parsedDue - FOLLOWUP_WINDOW_MS
         : nowMs;
 
+  const elapsedHours = Math.max(0, (nowMs - sentAtMs) / 3_600_000);
+
+  if (resolveWaitingType(item) === 'WAITING_DATE') {
+    return {
+      sentAtMs,
+      dueAtMs: 0,
+      elapsedHours,
+      hoursRemaining: 0,
+      overdueHours: 0,
+      isOverdue72h: false,
+    };
+  }
+
   const dueAtMs = parsedDue > 0 ? parsedDue : sentAtMs + FOLLOWUP_WINDOW_MS;
 
-  const elapsedHours = Math.max(0, (nowMs - sentAtMs) / 3_600_000);
   if (item.status === 'REPLIED') {
     return {
       sentAtMs,
@@ -392,6 +451,77 @@ export function computeWaitingTiming(
   };
 }
 
+export function computeWaitingDateTiming(
+  item: Pick<WaitingForItem, 'wait_until_date'>,
+  nowMs: number = Date.now(),
+): WaitingDateTiming {
+  const waitUntilDate = normalizeIsoDateOnly(item.wait_until_date) ?? '';
+  if (!waitUntilDate) {
+    return {
+      waitUntilDate: '',
+      daysUntilDate: null,
+      isDateReached: false,
+    };
+  }
+  const todayStr = formatLocalDateStr(new Date(nowMs));
+  const isDateReached = todayStr >= waitUntilDate;
+  const daysUntilDate = getDaysUntilDue(waitUntilDate, nowMs);
+  return {
+    waitUntilDate,
+    daysUntilDate,
+    isDateReached,
+  };
+}
+
+const WAITING_DATE_LOCALE_MAP: Record<Lang, string> = {
+  EN: 'en-US',
+  IT: 'it-IT',
+  ES: 'es-ES',
+  PT: 'pt-BR',
+};
+
+function parseLocalNoonDate(isoDate: string): Date | null {
+  const normalized = normalizeIsoDateOnly(isoDate);
+  if (!normalized) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(normalized);
+  if (!m) return null;
+  const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0, 0);
+  return Number.isNaN(dt.getTime()) ? null : dt;
+}
+
+export function formatWaitingShortDate(
+  isoDate: string,
+  lang: Lang,
+  nowMs: number = Date.now(),
+): string {
+  const dt = parseLocalNoonDate(isoDate);
+  if (!dt) return isoDate;
+  const sameYear = dt.getFullYear() === new Date(nowMs).getFullYear();
+  try {
+    return new Intl.DateTimeFormat(WAITING_DATE_LOCALE_MAP[lang], {
+      month: 'short',
+      day: 'numeric',
+      ...(sameYear ? {} : { year: '2-digit' }),
+    }).format(dt);
+  } catch {
+    return formatLocalDateStr(dt);
+  }
+}
+
+export function formatWaitingFullDate(isoDate: string, lang: Lang): string {
+  const dt = parseLocalNoonDate(isoDate);
+  if (!dt) return isoDate;
+  try {
+    return new Intl.DateTimeFormat(WAITING_DATE_LOCALE_MAP[lang], {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    }).format(dt);
+  } catch {
+    return formatLocalDateStr(dt);
+  }
+}
+
 export function normalizeWaitingForList(rows: unknown): WaitingForItem[] {
   if (!Array.isArray(rows)) return [];
   const items: WaitingForItem[] = [];
@@ -403,21 +533,40 @@ export function normalizeWaitingForList(rows: unknown): WaitingForItem[] {
     const recipient = cleanStr(r.recipient ?? r.to ?? r.contact ?? r.person);
     const threadRef = cleanStr(r.thread_id ?? r.thread_ref ?? r.gmail_thread ?? r.email_ref);
     const id = cleanStr(r.id ?? r.thread_id ?? r.wait_id ?? r.task_id) || `wf-${idx + 1}`;
-    if (!subject && !recipient && !threadRef && !cleanStr(r.id ?? r.wait_id ?? r.task_id)) return;
+    const title_en = cleanStr(r.title_en) || undefined;
+    const title_it = cleanStr(r.title_it) || undefined;
+    const title_es = cleanStr(r.title_es) || undefined;
+    const title_pt = cleanStr(r.title_pt) || undefined;
+    if (!subject && !title_en && !recipient && !threadRef && !cleanStr(r.id ?? r.wait_id ?? r.task_id)) {
+      return;
+    }
+
+    const explicitWaitType = normalizeWaitingType(r.wait_type ?? r.type);
+    const waitUntilDate = normalizeIsoDateOnly(r.wait_until_date ?? r.target_date ?? r.wait_date);
+    const waitType = resolveWaitingType({
+      wait_type: explicitWaitType,
+      wait_until_date: waitUntilDate,
+      source: 'Waiting_For',
+      thread_ref: threadRef,
+    });
 
     const sentAtRaw = cleanStr(r.sent_at ?? r.created_at ?? r.date_sent ?? r.timestamp);
     const dueAtRaw = cleanStr(r.followup_due_at ?? r.due_at ?? r.check_date);
     const sentMs = parseTimestampMs(sentAtRaw);
     const computedDue =
-      dueAtRaw || (sentMs > 0 ? new Date(sentMs + FOLLOWUP_WINDOW_MS).toISOString() : '');
+      waitType === 'WAITING_DATE'
+        ? ''
+        : dueAtRaw || (sentMs > 0 ? new Date(sentMs + FOLLOWUP_WINDOW_MS).toISOString() : '');
 
     items.push({
       id,
       source: 'Waiting_For',
       task_id: cleanStr(r.task_id) || undefined,
+      wait_type: waitType,
+      ...(waitUntilDate ? { wait_until_date: waitUntilDate } : {}),
       status: normalizeWaitingStatus(r.status),
       recipient,
-      subject: stripWaitPrefix(subject || recipient || id),
+      subject: stripWaitPrefix(subject || title_en || recipient || id),
       context: cleanStr(r.context ?? r.project_code),
       sent_at: sentAtRaw,
       followup_due_at: computedDue,
@@ -428,10 +577,10 @@ export function normalizeWaitingForList(rows: unknown): WaitingForItem[] {
       recipient_lang: normalizeOptionalLang(r.recipient_lang ?? r.lang ?? r.kit_lang),
       qual_tag: cleanStr(r.qual_tag) || 'Peace Protected',
       notes: cleanStr(r.notes),
-      title_en: cleanStr(r.title_en) || undefined,
-      title_it: cleanStr(r.title_it) || undefined,
-      title_es: cleanStr(r.title_es) || undefined,
-      title_pt: cleanStr(r.title_pt) || undefined,
+      ...(title_en ? { title_en } : {}),
+      ...(title_it ? { title_it } : {}),
+      ...(title_es ? { title_es } : {}),
+      ...(title_pt ? { title_pt } : {}),
     });
   });
 
@@ -447,6 +596,14 @@ export function taskToWaitingItem(task: TaskItem, nowMs: number = Date.now()): W
     task.kit_fields,
     /^(thread|thread_ref|thread_id|gmail|link|url|ref)$/i,
   );
+  const threadRef = cleanStr(task.thread_ref) || threadFromKit;
+  const waitUntilDate = normalizeIsoDateOnly(task.wait_until_date);
+  const waitType = resolveWaitingType({
+    wait_type: task.wait_type,
+    wait_until_date: waitUntilDate,
+    source: 'Tasks',
+    thread_ref: threadRef,
+  });
 
   const explicitSent = cleanStr(task.sent_at);
   let sentAt = explicitSent;
@@ -462,8 +619,10 @@ export function taskToWaitingItem(task: TaskItem, nowMs: number = Date.now()): W
 
   const sentMs = parseTimestampMs(sentAt);
   const followupDueAt =
-    cleanStr(task.followup_due_at) ||
-    (sentMs > 0 ? new Date(sentMs + FOLLOWUP_WINDOW_MS).toISOString() : '');
+    waitType === 'WAITING_DATE'
+      ? ''
+      : cleanStr(task.followup_due_at) ||
+        (sentMs > 0 ? new Date(sentMs + FOLLOWUP_WINDOW_MS).toISOString() : '');
 
   const contextParts = [
     cleanStr(task.context),
@@ -474,6 +633,8 @@ export function taskToWaitingItem(task: TaskItem, nowMs: number = Date.now()): W
     id: task.id,
     source: 'Tasks',
     task_id: task.id,
+    wait_type: waitType,
+    ...(waitUntilDate ? { wait_until_date: waitUntilDate } : {}),
     status: 'WAITING',
     recipient: cleanStr(task.recipient) || recipientFromKit,
     subject: stripWaitPrefix(task.title_en || task.id),
@@ -481,7 +642,7 @@ export function taskToWaitingItem(task: TaskItem, nowMs: number = Date.now()): W
     sent_at: sentAt,
     followup_due_at: followupDueAt,
     nudge_count: toNonNegInt(task.nudge_count, 0),
-    thread_ref: cleanStr(task.thread_ref) || threadFromKit,
+    thread_ref: threadRef,
     updated_at: cleanStr(task.updated_at),
     draft_created: 'NO',
     recipient_lang: task.recipient_lang ?? task.kit_lang,
@@ -497,25 +658,20 @@ export function taskToWaitingItem(task: TaskItem, nowMs: number = Date.now()): W
 export function getWaitingDisplaySubject(item: WaitingForItem, lang: Lang): string {
   switch (lang) {
     case 'IT':
-      return item.title_it || item.subject || item.title_en || item.id;
+      return cleanStr(item.title_it) || cleanStr(item.subject) || cleanStr(item.title_en) || item.id;
     case 'ES':
-      return item.title_es || item.subject || item.title_en || item.id;
+      return cleanStr(item.title_es) || cleanStr(item.subject) || cleanStr(item.title_en) || item.id;
     case 'PT':
-      return item.title_pt || item.subject || item.title_en || item.id;
+      return cleanStr(item.title_pt) || cleanStr(item.subject) || cleanStr(item.title_en) || item.id;
     default:
-      return item.title_en || item.subject || item.id;
+      return cleanStr(item.title_en) || cleanStr(item.subject) || item.id;
   }
 }
 
-export function getActiveWaitingItems(
+export function partitionWaitingItems(
   snapshot: Pick<KineticSnapshot, 'tasks' | 'waitingFor'>,
   nowMs: number = Date.now(),
-): {
-  replied: NormalizedWaitingEntry[];
-  dueNow: NormalizedWaitingEntry[];
-  waitingSoon: NormalizedWaitingEntry[];
-  all: NormalizedWaitingEntry[];
-} {
+): PartitionedWaitingItems {
   // Deduplicate Waiting_For rows sharing the same thread_ref or id, keeping the latest by updated_at/sent_at.
   const dedupedMap = new Map<string, { item: WaitingForItem; ts: number; idx: number }>();
   (snapshot.waitingFor ?? []).forEach((w, idx) => {
@@ -565,12 +721,29 @@ export function getActiveWaitingItems(
     combined.push(mapped);
   }
 
-  const entries: NormalizedWaitingEntry[] = combined.map((item) => ({
-    item,
-    timing: computeWaitingTiming(item, nowMs),
-  }));
+  const followUpEntries: NormalizedWaitingEntry[] = [];
+  const waitingDateEntries: NormalizedWaitingEntry[] = [];
 
-  const replied = entries
+  for (const item of combined) {
+    const waitType = resolveWaitingType(item);
+    const timing = computeWaitingTiming({ ...item, wait_type: waitType }, nowMs);
+    if (waitType === 'WAITING_DATE') {
+      waitingDateEntries.push({
+        item: { ...item, wait_type: waitType },
+        waitType,
+        timing,
+        dateTiming: computeWaitingDateTiming(item, nowMs),
+      });
+    } else {
+      followUpEntries.push({
+        item: { ...item, wait_type: waitType },
+        waitType,
+        timing,
+      });
+    }
+  }
+
+  const replied = followUpEntries
     .filter((e) => e.item.status === 'REPLIED')
     .sort((a, b) => {
       const bTs = parseTimestampMs(b.item.updated_at || b.item.sent_at);
@@ -578,19 +751,96 @@ export function getActiveWaitingItems(
       return bTs - aTs;
     });
 
-  const dueNow = entries
+  const dueNow = followUpEntries
     .filter((e) => e.item.status !== 'REPLIED' && e.timing.isOverdue72h)
     .sort((a, b) => a.timing.dueAtMs - b.timing.dueAtMs);
 
-  const waitingSoon = entries
+  const within72h = followUpEntries
     .filter((e) => e.item.status !== 'REPLIED' && !e.timing.isOverdue72h)
     .sort((a, b) => a.timing.dueAtMs - b.timing.dueAtMs);
 
+  const compareByTargetDate = (a: NormalizedWaitingEntry, b: NormalizedWaitingEntry): number => {
+    const da = a.dateTiming?.waitUntilDate || '';
+    const db = b.dateTiming?.waitUntilDate || '';
+    if (da && db && da !== db) return da.localeCompare(db);
+    if (da && !db) return -1;
+    if (!da && db) return 1;
+    return parseTimestampMs(a.item.sent_at) - parseTimestampMs(b.item.sent_at);
+  };
+
+  const readyNow = waitingDateEntries
+    .filter((e) => Boolean(e.dateTiming?.isDateReached))
+    .sort(compareByTargetDate);
+
+  const upcoming = waitingDateEntries
+    .filter((e) => !e.dateTiming?.isDateReached)
+    .sort(compareByTargetDate);
+
   return {
-    replied,
-    dueNow,
-    waitingSoon,
-    all: [...replied, ...dueNow, ...waitingSoon],
+    followUps: {
+      replied,
+      dueNow,
+      within72h,
+      all: [...replied, ...dueNow, ...within72h],
+    },
+    waitingByDate: {
+      readyNow,
+      upcoming,
+      all: [...readyNow, ...upcoming],
+    },
+  };
+}
+
+export function getActiveWaitingItems(
+  snapshot: Pick<KineticSnapshot, 'tasks' | 'waitingFor'>,
+  nowMs: number = Date.now(),
+): PartitionedWaitingItems & {
+  replied: NormalizedWaitingEntry[];
+  dueNow: NormalizedWaitingEntry[];
+  waitingSoon: NormalizedWaitingEntry[];
+  all: NormalizedWaitingEntry[];
+} {
+  const partitioned = partitionWaitingItems(snapshot, nowMs);
+  return {
+    ...partitioned,
+    replied: partitioned.followUps.replied,
+    dueNow: partitioned.followUps.dueNow,
+    waitingSoon: partitioned.followUps.within72h,
+    all: [
+      ...partitioned.followUps.replied,
+      ...partitioned.followUps.dueNow,
+      ...partitioned.waitingByDate.readyNow,
+      ...partitioned.followUps.within72h,
+      ...partitioned.waitingByDate.upcoming,
+    ],
+  };
+}
+
+export function getActionableWaitingCounts(partitioned: PartitionedWaitingItems): {
+  totalCount: number;
+  followUpCount: number;
+  waitingByDateCount: number;
+  repliedCount: number;
+  due72hCount: number;
+  dateReadyCount: number;
+  amberAlertCount: number;
+  actionableCount: number;
+} {
+  const followUpCount = partitioned.followUps.all.length;
+  const waitingByDateCount = partitioned.waitingByDate.all.length;
+  const repliedCount = partitioned.followUps.replied.length;
+  const due72hCount = partitioned.followUps.dueNow.length;
+  const dateReadyCount = partitioned.waitingByDate.readyNow.length;
+  const amberAlertCount = due72hCount + dateReadyCount;
+  return {
+    totalCount: followUpCount + waitingByDateCount,
+    followUpCount,
+    waitingByDateCount,
+    repliedCount,
+    due72hCount,
+    dateReadyCount,
+    amberAlertCount,
+    actionableCount: repliedCount + amberAlertCount,
   };
 }
 
@@ -1469,6 +1719,10 @@ function optLocalizedStr(val: unknown): string | undefined {
 
 function normalizeTask(row: Record<string, unknown>): TaskItem {
   const { fields, shape, waitingMeta } = parseKitJson(row.kit_json);
+  const wait_type = normalizeWaitingType(row.wait_type) ?? waitingMeta?.wait_type;
+  const wait_until_date =
+    normalizeIsoDateOnly(row.wait_until_date ?? row.target_date ?? row.wait_date) ??
+    waitingMeta?.wait_until_date;
   const sent_at = cleanStr(row.sent_at) || waitingMeta?.sent_at || undefined;
   const followup_due_at = cleanStr(row.followup_due_at) || waitingMeta?.followup_due_at || undefined;
   const hasRowNudge =
@@ -1516,6 +1770,8 @@ function normalizeTask(row: Record<string, unknown>): TaskItem {
     kit_shape: shape,
     qual_tag: String(row.qual_tag ?? 'Peace Protected'),
     updated_at: String(row.updated_at ?? ''),
+    ...(wait_type ? { wait_type } : {}),
+    ...(wait_until_date ? { wait_until_date } : {}),
     ...(sent_at ? { sent_at } : {}),
     ...(followup_due_at ? { followup_due_at } : {}),
     ...(nudge_count !== undefined ? { nudge_count } : {}),
@@ -1740,7 +1996,16 @@ export function loadSnapshotCache(): KineticSnapshot | null {
     return {
       ...parsed,
       tasks: Array.isArray(parsed.tasks)
-        ? parsed.tasks.map((tk) => ({ ...tk, status: normalizeTaskStatus(tk.status) }))
+        ? parsed.tasks.map((tk) => {
+            const wait_type = normalizeWaitingType(tk.wait_type);
+            const wait_until_date = normalizeIsoDateOnly(tk.wait_until_date);
+            return {
+              ...tk,
+              status: normalizeTaskStatus(tk.status),
+              ...(wait_type ? { wait_type } : { wait_type: undefined }),
+              ...(wait_until_date ? { wait_until_date } : { wait_until_date: undefined }),
+            };
+          })
         : [],
       projects: Array.isArray(parsed.projects)
         ? parsed.projects.map((p) => ({ ...p, status: normalizeProjectStatus(p.status) }))

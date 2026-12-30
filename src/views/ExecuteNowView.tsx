@@ -33,6 +33,7 @@ interface ExecuteNowViewProps {
   waitCount: number;
   waitDueCount: number;
   waitRepliedCount?: number;
+  waitDateReadyCount?: number;
   onUpdatePrefs: (patch: Partial<LocalPrefs>) => void;
   onPinTask: (taskId: string | null) => void;
   onCompleteTask: (task: TaskItem) => void;
@@ -86,6 +87,7 @@ export const ExecuteNowView: React.FC<ExecuteNowViewProps> = ({
   waitCount,
   waitDueCount,
   waitRepliedCount = 0,
+  waitDateReadyCount = 0,
   onUpdatePrefs,
   onPinTask,
   onCompleteTask,
@@ -435,48 +437,56 @@ export const ExecuteNowView: React.FC<ExecuteNowViewProps> = ({
         )}
       </section>
 
-      {/* Waiting For 72h Tracker trigger */}
-      {waitCount > 0 && (
-        <section
-          className={`rounded-3xl bg-surface border shadow-sm overflow-hidden ${
-            waitDueCount > 0
-              ? 'border-amberwarm-border'
-              : waitRepliedCount > 0
-                ? 'border-sage-border'
-                : 'border-hairline'
-          }`}
-        >
-          <button
-            type="button"
-            onClick={onOpenWaiting}
-            className="w-full min-h-[52px] px-4 py-3 flex items-center justify-between gap-2 text-xs font-bold text-ink"
+      {/* Waiting For / Follow-Up Tracker trigger */}
+      {waitCount > 0 && (() => {
+        const amberCount = waitDueCount + waitDateReadyCount;
+        return (
+          <section
+            className={`rounded-3xl bg-surface border shadow-sm overflow-hidden ${
+              amberCount > 0
+                ? 'border-amberwarm-border'
+                : waitRepliedCount > 0
+                  ? 'border-sage-border'
+                  : 'border-hairline'
+            }`}
           >
-            <span className="flex items-center gap-2 min-w-0">
-              <Clock
-                className={`w-4 h-4 shrink-0 ${
-                  waitDueCount > 0
-                    ? 'text-amberwarm-text'
-                    : waitRepliedCount > 0
-                      ? 'text-sage-text'
-                      : 'text-accent'
-                }`}
-              />
-              <span className="truncate">{t('execute.waitSection', { count: waitCount })}</span>
-              {waitRepliedCount > 0 && (
-                <span className="px-2 py-0.5 rounded-full bg-sage-bg border border-sage-border text-sage-text text-[10px] font-extrabold whitespace-nowrap tabular-nums shrink-0">
-                  {t('waiting.repliedShortBadge', { count: waitRepliedCount })}
-                </span>
-              )}
-              {waitDueCount > 0 && (
-                <span className="px-2 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-[10px] font-extrabold whitespace-nowrap tabular-nums shrink-0">
-                  {t('waiting.dueBadge', { count: waitDueCount })}
-                </span>
-              )}
-            </span>
-            <ChevronRight className="w-4 h-4 text-ink-soft shrink-0" />
-          </button>
-        </section>
-      )}
+            <button
+              type="button"
+              onClick={onOpenWaiting}
+              className="w-full min-h-[52px] px-4 py-3 flex items-center justify-between gap-2 text-xs font-bold text-ink"
+            >
+              <span className="flex flex-wrap items-center gap-1.5 min-w-0">
+                <Clock
+                  className={`w-4 h-4 shrink-0 ${
+                    amberCount > 0
+                      ? 'text-amberwarm-text'
+                      : waitRepliedCount > 0
+                        ? 'text-sage-text'
+                        : 'text-accent'
+                  }`}
+                />
+                <span className="truncate">{t('execute.waitSection', { count: waitCount })}</span>
+                {waitRepliedCount > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-sage-bg border border-sage-border text-sage-text text-[10px] font-extrabold whitespace-nowrap tabular-nums shrink-0">
+                    {t('waiting.repliedShortBadge', { count: waitRepliedCount })}
+                  </span>
+                )}
+                {waitDueCount > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-[10px] font-extrabold whitespace-nowrap tabular-nums shrink-0">
+                    {t('waiting.dueBadge', { count: waitDueCount })}
+                  </span>
+                )}
+                {waitDateReadyCount > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-[10px] font-extrabold whitespace-nowrap tabular-nums shrink-0">
+                    {t('waiting.readyShortBadge', { count: waitDateReadyCount })}
+                  </span>
+                )}
+              </span>
+              <ChevronRight className="w-4 h-4 text-ink-soft shrink-0" />
+            </button>
+          </section>
+        );
+      })()}
     </div>
   );
 };

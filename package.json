@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test": "npx esbuild tests/wellnessReconciliation.test.ts --bundle --platform=node --format=esm --outfile=/tmp/kinetic-gtd-tests.mjs && npx esbuild tests/autopilotEarnedPeace.test.ts --bundle --platform=node --format=esm --outfile=/tmp/kinetic-gtd-autopilot-tests.mjs && node --test /tmp/kinetic-gtd-tests.mjs /tmp/kinetic-gtd-autopilot-tests.mjs",
+    "test": "npx esbuild tests/wellnessReconciliation.test.ts --bundle --platform=node --format=esm --outfile=/tmp/kinetic-gtd-tests.mjs && npx esbuild tests/autopilotEarnedPeace.test.ts --bundle --platform=node --format=esm --outfile=/tmp/kinetic-gtd-autopilot-tests.mjs && npx esbuild tests/waitingDifferentiation.test.ts --bundle --platform=node --format=esm --outfile=/tmp/kinetic-gtd-waiting-tests.mjs && node --test /tmp/kinetic-gtd-tests.mjs /tmp/kinetic-gtd-autopilot-tests.mjs /tmp/kinetic-gtd-waiting-tests.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

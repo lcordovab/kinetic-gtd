@@ -1,10 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   ArrowRight,
+  CalendarClock,
   Clock,
   Coffee,
   Flame,
   Layers,
+  MailCheck,
   Minimize2,
   Repeat,
   Sparkles,
@@ -18,14 +21,17 @@ import type {
   GroupedCompletedHistory,
   KineticSnapshot,
   Lang,
+  PartitionedWaitingItems,
   ProjectItem,
   TaskItem,
+  WaitingType,
   WellnessLogItem,
   WellnessTileKey,
 } from '../types/gtd';
 import { useI18n } from '../lib/i18n';
 import {
   filterWellnessLogByWindow,
+  formatWaitingShortDate,
   getActiveAutopilotItems,
   getAutopilotTitle,
   getCompletedDisplayTitle,
@@ -35,6 +41,7 @@ import {
   getProjectTitle,
   getTaskSilentDecay,
   getTaskTitle,
+  getWaitingDisplaySubject,
   isAutopilotProjectStatus,
   isCompletedLeakWin,
   isCompletedPrioritizingWin,
@@ -52,6 +59,7 @@ interface WellnessTileDrawerProps {
   resetSeq?: number;
   snapshot: KineticSnapshot;
   completedHistory: GroupedCompletedHistory;
+  waiting: PartitionedWaitingItems;
   rawEnergyPct: number;
   nowMs: number;
   onClose: () => void;
@@ -62,6 +70,7 @@ interface WellnessTileDrawerProps {
   onLogFun: () => void;
   onOpenGatekeeper: () => void;
   onOpenFocus: () => void;
+  onOpenWaitingTab: (tab: WaitingType) => void;
   onToast: (msg: string) => void;
 }
 
@@ -201,6 +210,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
   resetSeq = 0,
   snapshot,
   completedHistory,
+  waiting,
   rawEnergyPct,
   nowMs,
   onClose,
@@ -211,6 +221,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
   onLogFun,
   onOpenGatekeeper,
   onOpenFocus,
+  onOpenWaitingTab,
   onToast,
 }) => {
   const { lang, t } = useI18n();
@@ -870,6 +881,84 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                 )}
               </section>
 
+              {(() => {
+                const actionableFollowUps = [
+                  ...waiting.followUps.replied,
+                  ...waiting.followUps.dueNow,
+                ];
+                if (actionableFollowUps.length === 0) return null;
+                return (
+                  <section className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold uppercase tracking-wide text-ink-muted truncate">
+                        {t('wellnessBreakdown.followUpLoopsTitle')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenWaitingTab('FOLLOW_UP');
+                        }}
+                        className="shrink-0 min-h-[36px] px-2.5 rounded-xl bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap"
+                      >
+                        <span>{t('wellnessBreakdown.openFollowUpTabBtn', { count: actionableFollowUps.length })}</span>
+                        <ArrowRight className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      </button>
+                    </div>
+                    <div className="space-y-2">
+                      {actionableFollowUps.map((entry) => {
+                        const isReplied = entry.item.status === 'REPLIED';
+                        return (
+                          <article
+                            key={`fu-leak-${entry.item.source}-${entry.item.id}`}
+                            className={`rounded-2xl border p-3 flex items-start justify-between gap-2.5 ${
+                              isReplied
+                                ? 'bg-sage-bg/40 border-sage-border'
+                                : 'bg-amberwarm-bg/35 border-amberwarm-border/80'
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {isReplied ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sage-bg border border-sage-border text-sage-text text-[10px] font-bold">
+                                    <MailCheck className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                    <span>{t('search.statusReplied')}</span>
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-[10px] font-bold">
+                                    <AlertCircle className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                    <span>{t('waiting.dueNowBadge')}</span>
+                                  </span>
+                                )}
+                                {entry.item.recipient && (
+                                  <span className="text-[11px] font-semibold text-ink-muted truncate max-w-full">
+                                    {entry.item.recipient}
+                                  </span>
+                                )}
+                              </div>
+                              <h3 className="text-xs font-extrabold text-ink leading-snug break-words">
+                                {getWaitingDisplaySubject(entry.item, lang)}
+                              </h3>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose();
+                                onOpenWaitingTab('FOLLOW_UP');
+                              }}
+                              className="shrink-0 min-h-[44px] px-2.5 rounded-xl bg-surface border border-hairline hover:border-accent/40 text-accent text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap"
+                            >
+                              <span>{t('wellnessBreakdown.actBtn')}</span>
+                              <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            </button>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  </section>
+                );
+              })()}
+
               <section className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-extrabold uppercase tracking-wide text-ink-muted">
@@ -898,7 +987,8 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
               {(simplifiedProjects.length > 0 ||
                 parkedProjects.length > 0 ||
                 autopilotProjects.length > 0 ||
-                activeAutopilotItems.length > 0) && (
+                activeAutopilotItems.length > 0 ||
+                waiting.waitingByDate.all.length > 0) && (
                 <div className="space-y-4">
                   <div className="rounded-2xl bg-canvas border border-hairline px-3 py-2 flex items-start gap-2">
                     <span className="shrink-0 mt-0.5 px-2 py-0.5 rounded-full bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text text-[10px] font-bold uppercase tracking-wide">
@@ -1100,6 +1190,101 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                     </section>
                   )}
 
+                  {waiting.waitingByDate.all.length > 0 && (
+                    <section className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <CalendarClock className="w-3.5 h-3.5 text-tealsoft-text shrink-0" aria-hidden="true" />
+                          <span className="text-xs font-extrabold uppercase tracking-wide text-ink-muted truncate">
+                            {t('wellnessBreakdown.waitingByDateSection')}
+                          </span>
+                          <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-canvas border border-hairline text-[9px] font-bold uppercase text-ink-soft">
+                            {t('wellnessBreakdown.currentSnapshotBadge')}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            onOpenWaitingTab('WAITING_DATE');
+                          }}
+                          className="shrink-0 px-2 py-0.5 rounded-full bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text text-[10px] font-bold tabular-nums inline-flex items-center gap-1"
+                        >
+                          <span>{waiting.waitingByDate.all.length}</span>
+                          <ArrowRight className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                        </button>
+                      </div>
+
+                      <div className="space-y-2">
+                        {waiting.waitingByDate.all.map((entry) => {
+                          const dt = entry.dateTiming;
+                          const isReady = Boolean(dt?.isDateReached);
+                          const dateText = dt?.waitUntilDate
+                            ? formatWaitingShortDate(dt.waitUntilDate, lang, nowMs)
+                            : '';
+                          const badgeText = !dt?.waitUntilDate
+                            ? t('waiting.noDateBadge')
+                            : isReady
+                              ? t('waiting.readyNowBadge')
+                              : dt.daysUntilDate !== null
+                                ? t('wellness.waitingDateNextChip', {
+                                    date: dateText,
+                                    days: dt.daysUntilDate,
+                                  })
+                                : dateText;
+
+                          return (
+                            <article
+                              key={`wbd-snap-${entry.item.source}-${entry.item.id}`}
+                              className={`rounded-2xl border p-3 flex items-start justify-between gap-2.5 ${
+                                isReady
+                                  ? 'bg-amberwarm-bg/35 border-amberwarm-border/80'
+                                  : 'bg-tealsoft-bg/35 border-tealsoft-border/80'
+                              }`}
+                            >
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <h3 className="text-xs font-extrabold text-ink leading-snug break-words">
+                                  {getWaitingDisplaySubject(entry.item, lang)}
+                                </h3>
+                                <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                                  <span
+                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-bold tabular-nums ${
+                                      isReady
+                                        ? 'bg-amberwarm-bg border-amberwarm-border text-amberwarm-text'
+                                        : 'bg-surface border-tealsoft-border text-tealsoft-text'
+                                    }`}
+                                  >
+                                    <CalendarClock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                    <span>{badgeText}</span>
+                                  </span>
+                                  {entry.item.context && (
+                                    <span className="px-2 py-0.5 rounded-full bg-surface border border-hairline font-semibold text-ink-muted">
+                                      {entry.item.context}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              {isReady && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onClose();
+                                    onOpenWaitingTab('WAITING_DATE');
+                                  }}
+                                  className="shrink-0 min-h-[44px] px-2.5 rounded-xl bg-accent hover:bg-accent-hover text-white text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap"
+                                >
+                                  <span>{t('wellnessBreakdown.actBtn')}</span>
+                                  <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                </button>
+                              )}
+                            </article>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  )}
+
                   <div className="border-t border-hairline pt-1" />
                 </div>
               )}
@@ -1118,7 +1303,8 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                 ) : simplifiedProjects.length === 0 &&
                   parkedProjects.length === 0 &&
                   autopilotProjects.length === 0 &&
-                  activeAutopilotItems.length === 0 ? (
+                  activeAutopilotItems.length === 0 &&
+                  waiting.waitingByDate.all.length === 0 ? (
                   <div className="rounded-3xl bg-canvas border border-hairline p-5 text-center space-y-2">
                     <div className="text-sm font-extrabold text-ink">
                       {t('wellnessBreakdown.simplifiedEmptyTitle')}

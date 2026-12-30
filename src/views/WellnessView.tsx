@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import {
+  CalendarClock,
   CheckCircle2,
   ChevronRight,
   Coffee,
   Flame,
   History,
+  Hourglass,
   SlidersHorizontal,
   Sparkles,
   TrendingUp,
@@ -15,13 +17,16 @@ import type {
   FairMeterWeights,
   GroupedCompletedHistory,
   KineticSnapshot,
+  PartitionedWaitingItems,
   TaskItem,
+  WaitingType,
   WellnessTileKey,
 } from '../types/gtd';
 import { useI18n } from '../lib/i18n';
 import {
   dedupeWellnessLog,
   filterWellnessLogByWindow,
+  formatWaitingShortDate,
   getConfigValue,
   getTaskTitle,
   isAutopilotProjectStatus,
@@ -36,6 +41,7 @@ type Horizon = CompletedWindow;
 interface WellnessViewProps {
   snapshot: KineticSnapshot;
   completedHistory: GroupedCompletedHistory;
+  waiting: PartitionedWaitingItems;
   rawEnergyPct: number;
   weights: FairMeterWeights;
   horizon: CompletedWindow;
@@ -44,6 +50,7 @@ interface WellnessViewProps {
   onChangeHorizon: (window: CompletedWindow) => void;
   onOpenCompleted: (window: CompletedWindow) => void;
   onOpenTile: (tile: WellnessTileKey) => void;
+  onOpenWaitingTab: (tab: WaitingType) => void;
   onUpdateWeights: (w: FairMeterWeights) => void;
   onLogRest: () => void;
   onPlugDrain: (task: TaskItem) => void;
@@ -72,6 +79,7 @@ function isHolidayToday(holidayDatesCsv: string): boolean {
 export const WellnessView: React.FC<WellnessViewProps> = ({
   snapshot,
   completedHistory,
+  waiting,
   rawEnergyPct,
   weights,
   horizon,
@@ -80,6 +88,7 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
   onChangeHorizon,
   onOpenCompleted,
   onOpenTile,
+  onOpenWaitingTab,
   onUpdateWeights,
   onLogRest,
   onPlugDrain,
@@ -99,6 +108,14 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
   const activeTasks = snapshot.tasks.filter((tk) => tk.status === 'ACTIVE');
   const highLeakTasks = activeTasks.filter((tk) => isHighLeakTask(tk));
   const totalWeeklyBurn = highLeakTasks.reduce((sum, tk) => sum + tk.burn_rate_eur_wk, 0);
+
+  const repliedFollowUps = waiting.followUps.replied;
+  const dueFollowUps = waiting.followUps.dueNow;
+  const actionableFollowUpCount = repliedFollowUps.length + dueFollowUps.length;
+  const waitingDateReady = waiting.waitingByDate.readyNow;
+  const waitingDateUpcoming = waiting.waitingByDate.upcoming;
+  const allWaitingByDate = waiting.waitingByDate.all;
+  const nextUpcomingEntry = waitingDateUpcoming[0];
 
   const topDrains = useMemo(
     () => sortHighLeakTasks(highLeakTasks, holidayActive || rawEnergyPct <= 35).slice(0, 3),
@@ -426,6 +443,104 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
           </div>
         </button>
       </section>
+
+      {/* Follow-Up (72h) & Waiting by Date Status Strip */}
+      {(actionableFollowUpCount > 0 || allWaitingByDate.length > 0) && (
+        <section className="space-y-2">
+          {actionableFollowUpCount > 0 && (
+            <button
+              type="button"
+              onClick={() => onOpenWaitingTab('FOLLOW_UP')}
+              className={`w-full min-h-[48px] rounded-2xl border px-3.5 py-2.5 flex items-center justify-between gap-2 text-left transition-colors ${
+                dueFollowUps.length > 0
+                  ? 'bg-amberwarm-bg/55 border-amberwarm-border hover:bg-amberwarm-bg/80'
+                  : 'bg-sage-bg/55 border-sage-border hover:bg-sage-bg/80'
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0 flex-1">
+                <Hourglass
+                  className={`w-4 h-4 shrink-0 ${
+                    dueFollowUps.length > 0 ? 'text-amberwarm-text' : 'text-sage-text'
+                  }`}
+                  aria-hidden="true"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs font-extrabold text-ink truncate">
+                      {t('wellness.followUpStripTitle')}
+                    </span>
+                    {repliedFollowUps.length > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-sage-bg border border-sage-border text-sage-text text-[10px] font-bold tabular-nums whitespace-nowrap">
+                        {t('waiting.repliedShortBadge', { count: repliedFollowUps.length })}
+                      </span>
+                    )}
+                    {dueFollowUps.length > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-[10px] font-bold tabular-nums whitespace-nowrap">
+                        {t('waiting.dueBadge', { count: dueFollowUps.length })}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-ink-muted leading-snug truncate">
+                    {t('wellness.followUpStripSub', { count: actionableFollowUpCount })}
+                  </p>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-ink-soft shrink-0" aria-hidden="true" />
+            </button>
+          )}
+
+          {allWaitingByDate.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onOpenWaitingTab('WAITING_DATE')}
+              className={`w-full min-h-[44px] rounded-2xl border px-3.5 py-2 flex items-center justify-between gap-2 text-left transition-colors ${
+                waitingDateReady.length > 0
+                  ? 'bg-amberwarm-bg/40 border-amberwarm-border/80 hover:bg-amberwarm-bg/60'
+                  : 'bg-tealsoft-bg/50 border-tealsoft-border hover:bg-tealsoft-bg/80'
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0 flex-1">
+                <CalendarClock
+                  className={`w-4 h-4 shrink-0 ${
+                    waitingDateReady.length > 0 ? 'text-amberwarm-text' : 'text-tealsoft-text'
+                  }`}
+                  aria-hidden="true"
+                />
+                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                  <span className="text-xs font-bold text-ink truncate">
+                    {t('wellness.waitingDatePillTitle', { count: allWaitingByDate.length })}
+                  </span>
+                  {waitingDateReady.length > 0 ? (
+                    <span className="px-1.5 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-[10px] font-extrabold tabular-nums whitespace-nowrap">
+                      {t('waiting.readyShortBadge', { count: waitingDateReady.length })}
+                    </span>
+                  ) : (
+                    nextUpcomingEntry?.dateTiming?.waitUntilDate && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-surface border border-tealsoft-border text-tealsoft-text text-[10px] font-bold tabular-nums whitespace-nowrap">
+                        {nextUpcomingEntry.dateTiming.daysUntilDate !== null
+                          ? t('wellness.waitingDateNextChip', {
+                              date: formatWaitingShortDate(
+                                nextUpcomingEntry.dateTiming.waitUntilDate,
+                                lang,
+                                nowMs,
+                              ),
+                              days: nextUpcomingEntry.dateTiming.daysUntilDate,
+                            })
+                          : formatWaitingShortDate(
+                              nextUpcomingEntry.dateTiming.waitUntilDate,
+                              lang,
+                              nowMs,
+                            )}
+                      </span>
+                    )
+                  )}
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-ink-soft shrink-0" aria-hidden="true" />
+            </button>
+          )}
+        </section>
+      )}
 
       {/* Active Energy Drain Card */}
       <section className="rounded-3xl bg-surface border border-amberwarm-border shadow-sm p-4 space-y-3">

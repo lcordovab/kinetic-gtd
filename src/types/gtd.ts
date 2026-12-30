@@ -17,11 +17,14 @@ export interface KitField {
   val: string;
 }
 
+export type WaitingType = 'FOLLOW_UP' | 'WAITING_DATE';
 export type WaitingStatus = 'WAITING' | 'DUE_72H' | 'REPLIED' | 'RESOLVED' | 'CANCELLED';
 export type WaitingSource = 'Waiting_For' | 'Tasks';
 export type DraftCreatedFlag = 'YES' | 'NO';
 
 export interface WaitingMetadata {
+  wait_type?: WaitingType;
+  wait_until_date?: string; // YYYY-MM-DD
   sent_at?: string;
   followup_due_at?: string;
   nudge_count?: number;
@@ -59,6 +62,8 @@ export interface TaskItem {
   kit_shape: KitShape;
   qual_tag: string;
   updated_at: string;
+  wait_type?: WaitingType;
+  wait_until_date?: string; // YYYY-MM-DD
   sent_at?: string;
   followup_due_at?: string;
   nudge_count?: number;
@@ -71,6 +76,8 @@ export interface WaitingForItem {
   id: string;
   source: WaitingSource;
   task_id?: string;
+  wait_type?: WaitingType;
+  wait_until_date?: string; // YYYY-MM-DD
   status: WaitingStatus;
   recipient: string;
   subject: string;
@@ -99,9 +106,31 @@ export interface WaitingTiming {
   isOverdue72h: boolean;
 }
 
+export interface WaitingDateTiming {
+  waitUntilDate: string; // normalized YYYY-MM-DD or ''
+  daysUntilDate: number | null;
+  isDateReached: boolean;
+}
+
 export interface NormalizedWaitingEntry {
   item: WaitingForItem;
+  waitType: WaitingType;
   timing: WaitingTiming;
+  dateTiming?: WaitingDateTiming;
+}
+
+export interface PartitionedWaitingItems {
+  followUps: {
+    replied: NormalizedWaitingEntry[];
+    dueNow: NormalizedWaitingEntry[];
+    within72h: NormalizedWaitingEntry[];
+    all: NormalizedWaitingEntry[];
+  };
+  waitingByDate: {
+    readyNow: NormalizedWaitingEntry[];
+    upcoming: NormalizedWaitingEntry[];
+    all: NormalizedWaitingEntry[];
+  };
 }
 
 export interface ProjectItem {
@@ -328,6 +357,8 @@ export type SheetActionType =
   | 'MOVE_TO_WAIT'
   | 'NUDGE_WAITING'
   | 'RESOLVE_WAITING'
+  | 'UPDATE_WAITING_DATE'
+  | 'ACTIVATE_WAITING_TASK'
   | 'UPDATE_AUTOPILOT'
   | 'LOG_WELLNESS'
   | 'SIMPLIFY_PROJECT'

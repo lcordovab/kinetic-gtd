@@ -217,6 +217,8 @@ export function searchSnapshot({
       w.notes,
       w.thread_ref,
       w.status,
+      w.wait_type,
+      w.wait_until_date,
       w.qual_tag,
     ];
     if (!matchesSearchQuery(haystack, query)) continue;

@@ -142,7 +142,31 @@
     "repliedShortBadge": "{{count}} replied",
     "drawerSubtitleReplied": "{{replied}} reply received to review · {{total}} total",
     "openGmailBtn": "Open Gmail",
-    "resolveDoneBtn": "Resolve / Done"
+    "resolveDoneBtn": "Resolve / Done",
+    "tabFollowUp": "Follow-Up ({{count}})",
+    "tabWaitingDate": "Waiting ({{count}})",
+    "readyShortBadge": "{{count}} ready",
+    "actionableShortBadge": "{{count}} to act",
+    "readyNowBadge": "Ready Now",
+    "readyTodayBadge": "Ready today",
+    "readyDaysAgoBadge": "Ready · {{days}}d ago",
+    "daysUntilDateLabel": "{{days}}d left",
+    "upcomingBadge": "Upcoming",
+    "noDateBadge": "No date set",
+    "dateCalmBadge": "{{count}} Scheduled",
+    "drawerSubtitleDateEmpty": "No date-bound waiting items right now",
+    "drawerSubtitleDateReady": "{{ready}} ready to act · {{total}} total",
+    "drawerSubtitleDateCalm": "{{total}} calm milestones · waiting by date",
+    "groupReadyNow": "Ready Now (Date Reached)",
+    "groupUpcomingByDate": "Upcoming by Date",
+    "moveToActiveBtn": "Move to Active",
+    "push7dBtn": "+7d",
+    "pickDateBtn": "Pick Date",
+    "pickDateLabel": "Target waiting date",
+    "emptyDateTitle": "Nothing waiting by date",
+    "emptyDateBody": "Park date-bound items here to rest calmly with zero 72h clock until their target date arrives.",
+    "dateUpdatedToast": "Waiting date updated to {{date}}",
+    "movedToActiveToast": "Moved back to Active — pinned in Execute Now"
   },
   "search": {
     "openAria": "Open global search",
@@ -186,7 +210,12 @@
       "COMPLETED": "Completed",
       "AUTOPILOT": "Autopilot",
       "GRADUATED": "Graduated"
-    }
+    },
+    "statusFollowUp72h": "Follow-Up 72h",
+    "statusWaitingDate": "Waiting · {{date}}",
+    "statusWaitingReadyDate": "Ready · {{date}}",
+    "actionOpenFollowUp": "Follow-Up Tab",
+    "actionOpenWaitingDate": "Waiting Tab"
   },
   "completed": {
     "triggerLabel": "History",
@@ -282,7 +311,11 @@
     "plugMins": "Plug {{mins}}m",
     "openTileAria": "Open {{title}} breakdown",
     "alreadyLoggedRecently": "Already logged in the last minute",
-    "matrixSimplifiedSubWithAutopilot": "{{count}} simplified · {{parked}} parked · {{autopilot}} autopilot"
+    "matrixSimplifiedSubWithAutopilot": "{{count}} simplified · {{parked}} parked · {{autopilot}} autopilot",
+    "followUpStripTitle": "Follow-Up Needed (72h)",
+    "followUpStripSub": "{{count}} open email loop(s) ready to review or nudge",
+    "waitingDatePillTitle": "Waiting by Date ({{count}})",
+    "waitingDateNextChip": "{{date}} · {{days}}d left"
   },
   "wellnessBreakdown": {
     "prioritizingSub": "{{active}} / {{cap}} active projects · {{window}}",
@@ -316,7 +349,11 @@
     "runningOnAutopilotSection": "Running on Autopilot",
     "autopilotProjectBadge": "Autopilot",
     "autopilotRoutineBadge": "Routine",
-    "simplifiedSubWithAutopilot": "{{count}} simplified · {{parked}} parked · {{autopilot}} autopilot · {{wins}} wins ({{window}})"
+    "simplifiedSubWithAutopilot": "{{count}} simplified · {{parked}} parked · {{autopilot}} autopilot · {{wins}} wins ({{window}})",
+    "followUpLoopsTitle": "Follow-Up Open Loops (72h)",
+    "openFollowUpTabBtn": "Follow-Up ({{count}})",
+    "actBtn": "Act",
+    "waitingByDateSection": "Waiting by Date"
   },
   "execute": {
     "title": "Execute Now",

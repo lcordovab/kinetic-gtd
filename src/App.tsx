@@ -18,6 +18,7 @@ import type {
   VaultCredentials,
   WaitingForItem,
   WaitingMetadata,
+  WaitingType,
   WellnessTileKey,
 } from './types/gtd';
 import { I18nProvider, useI18n } from './lib/i18n';
@@ -36,6 +37,7 @@ import {
   fetchLiveSnapshot,
   flushQueue,
   formatLocalDateStr,
+  getActionableWaitingCounts,
   getActiveBrainParkItems,
   getActiveWaitingItems,
   getCompletedHistory,
@@ -51,6 +53,7 @@ import {
   loadSnapshotCache,
   normalizeSimplifyNote,
   postMutation,
+  resolveWaitingType,
   saveQueue,
   saveSnapshotCache,
   serializeKitJson,
@@ -103,6 +106,8 @@ const CockpitShell: React.FC<{
   const [searchOpen, setSearchOpen] = useState(false);
   const [brainParkOpen, setBrainParkOpen] = useState(false);
   const [waitingOpen, setWaitingOpen] = useState(false);
+  const [waitingTab, setWaitingTab] = useState<WaitingType>('FOLLOW_UP');
+  const [waitingTabSeq, setWaitingTabSeq] = useState(0);
   const [completedOpen, setCompletedOpen] = useState(false);
   const [wellnessWindow, setWellnessWindow] = useState<CompletedWindow>('today');
   const [completedWindow, setCompletedWindow] = useState<CompletedWindow>('today');
@@ -355,12 +360,20 @@ const CockpitShell: React.FC<{
   const handleWaitTask = (task: TaskItem) => {
     const now = Date.now();
     const nowIso = new Date(now).toISOString();
-    const dueIso = new Date(now + FOLLOWUP_WINDOW_MS).toISOString();
+    const waitType = resolveWaitingType({
+      wait_type: task.wait_type,
+      wait_until_date: task.wait_until_date,
+      source: 'Tasks',
+      thread_ref: task.thread_ref,
+    });
+    const dueIso = waitType === 'FOLLOW_UP' ? new Date(now + FOLLOWUP_WINDOW_MS).toISOString() : '';
     const nextNudge = task.nudge_count ?? 0;
     const nextLang = task.recipient_lang ?? task.kit_lang;
     const waitingMeta: WaitingMetadata = {
+      wait_type: waitType,
+      ...(task.wait_until_date ? { wait_until_date: task.wait_until_date } : {}),
       sent_at: nowIso,
-      followup_due_at: dueIso,
+      ...(dueIso ? { followup_due_at: dueIso } : {}),
       nudge_count: nextNudge,
       ...(task.thread_ref ? { thread_ref: task.thread_ref } : {}),
       ...(nextLang ? { recipient_lang: nextLang } : {}),
@@ -375,8 +388,10 @@ const CockpitShell: React.FC<{
               ...tk,
               status: 'WAIT',
               updated_at: nowIso,
+              wait_type: waitType,
+              ...(task.wait_until_date ? { wait_until_date: task.wait_until_date } : {}),
               sent_at: nowIso,
-              followup_due_at: dueIso,
+              ...(dueIso ? { followup_due_at: dueIso } : { followup_due_at: undefined }),
               nudge_count: nextNudge,
               recipient_lang: nextLang,
             }
@@ -388,8 +403,10 @@ const CockpitShell: React.FC<{
     void (async () => {
       await mutate('MOVE_TO_WAIT', {
         task_id: task.id,
+        wait_type: waitType,
+        ...(task.wait_until_date ? { wait_until_date: task.wait_until_date } : {}),
         sent_at: nowIso,
-        followup_due_at: dueIso,
+        ...(dueIso ? { followup_due_at: dueIso } : {}),
         nudge_count: nextNudge,
         recipient_lang: nextLang,
       });
@@ -399,6 +416,158 @@ const CockpitShell: React.FC<{
       });
     })();
     showToast(t('execute.waitedToast'));
+  };
+
+  const handleUpdateWaitingDate = (item: WaitingForItem, nextDate: string) => {
+    const cleanDate = nextDate.trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) return;
+    const nowIso = new Date().toISOString();
+    const linkedTaskId = item.task_id ?? (item.source === 'Tasks' ? item.id : undefined);
+    const linkedTask = linkedTaskId
+      ? (snapshot?.tasks ?? []).find((tk) => tk.id === linkedTaskId)
+      : undefined;
+
+    commitSnapshot((prev) => ({
+      ...prev,
+      waitingFor: prev.waitingFor.map((w) =>
+        w.id === item.id || (Boolean(item.thread_ref) && w.thread_ref === item.thread_ref)
+          ? {
+              ...w,
+              status: 'WAITING',
+              wait_type: 'WAITING_DATE',
+              wait_until_date: cleanDate,
+              followup_due_at: '',
+              updated_at: nowIso,
+            }
+          : w,
+      ),
+      tasks: linkedTaskId
+        ? prev.tasks.map((tk) =>
+            tk.id === linkedTaskId
+              ? {
+                  ...tk,
+                  wait_type: 'WAITING_DATE',
+                  wait_until_date: cleanDate,
+                  followup_due_at: undefined,
+                  updated_at: nowIso,
+                }
+              : tk,
+          )
+        : prev.tasks,
+    }));
+
+    void mutate('UPDATE_WAITING_DATE', {
+      thread_id: item.thread_ref || '',
+      id: item.id,
+      task_id: linkedTaskId ?? '',
+      wait_type: 'WAITING_DATE',
+      wait_until_date: cleanDate,
+      updated_at: nowIso,
+    });
+
+    if (item.source === 'Tasks' && linkedTask) {
+      const nextMeta: WaitingMetadata = {
+        ...extractTaskWaitingMetadata(linkedTask),
+        wait_type: 'WAITING_DATE',
+        wait_until_date: cleanDate,
+        followup_due_at: undefined,
+        ...(item.thread_ref ? { thread_ref: item.thread_ref } : {}),
+        ...(item.recipient_lang ? { recipient_lang: item.recipient_lang } : {}),
+        ...(item.recipient ? { recipient: item.recipient } : {}),
+      };
+      void mutate('UPDATE_KIT', {
+        task_id: linkedTask.id,
+        kit_json: serializeKitJson(linkedTask.kit_fields, linkedTask.kit_shape, nextMeta),
+      });
+    }
+
+    showToast(t('waiting.dateUpdatedToast', { date: cleanDate }));
+  };
+
+  const handleActivateWaiting = (item: WaitingForItem) => {
+    const nowIso = new Date().toISOString();
+    const linkedTaskId = item.task_id ?? (item.source === 'Tasks' ? item.id : undefined);
+    const existingTask = linkedTaskId
+      ? (snapshot?.tasks ?? []).find((tk) => tk.id === linkedTaskId)
+      : undefined;
+    const activatedTaskId = existingTask ? existingTask.id : `wf_act_${item.id}`;
+    const displaySubject = getWaitingDisplaySubject(item, lang);
+
+    commitSnapshot((prev) => {
+      const nextWaitingFor = prev.waitingFor.map((w) =>
+        w.id === item.id || (Boolean(item.thread_ref) && w.thread_ref === item.thread_ref)
+          ? { ...w, status: 'RESOLVED' as const, updated_at: nowIso }
+          : w,
+      );
+
+      let nextTasks: TaskItem[];
+      if (existingTask) {
+        nextTasks = prev.tasks.map((tk) =>
+          tk.id === existingTask.id
+            ? {
+                ...tk,
+                status: 'ACTIVE' as const,
+                wait_type: undefined,
+                wait_until_date: undefined,
+                followup_due_at: undefined,
+                updated_at: nowIso,
+              }
+            : tk,
+        );
+      } else {
+        const newTask: TaskItem = {
+          id: activatedTaskId,
+          status: 'ACTIVE',
+          decay: 3,
+          rawDecay: 'MD',
+          energy: 'E-Low',
+          context: item.context || '#MOBILE',
+          time_mins: 5,
+          burn_rate_eur_wk: 0,
+          days_open: 0,
+          project_code: 'NONE',
+          title_en: item.title_en || item.subject || displaySubject,
+          title_it: item.title_it || item.subject || displaySubject,
+          title_es: item.title_es || item.subject || displaySubject,
+          title_pt: item.title_pt || item.subject || displaySubject,
+          silent_decay_en: item.notes || '',
+          anchor_en: '',
+          kit_lang: item.recipient_lang ?? lang,
+          kit_fields: item.recipient ? [{ label: 'Contact', val: item.recipient }] : [],
+          kit_shape: 'flat',
+          qual_tag: item.qual_tag || 'Peace Protected',
+          updated_at: nowIso,
+        };
+        nextTasks = [newTask, ...prev.tasks];
+      }
+
+      return {
+        ...prev,
+        waitingFor: nextWaitingFor,
+        tasks: nextTasks,
+      };
+    });
+
+    void mutate('ACTIVATE_WAITING_TASK', {
+      thread_id: item.thread_ref || '',
+      id: item.id,
+      task_id: existingTask?.id ?? '',
+      new_task_id: activatedTaskId,
+      title_en: item.title_en || item.subject || displaySubject,
+      title_it: item.title_it || item.subject || displaySubject,
+      title_es: item.title_es || item.subject || displaySubject,
+      title_pt: item.title_pt || item.subject || displaySubject,
+      context: item.context || '#MOBILE',
+      notes: item.notes || '',
+      recipient: item.recipient || '',
+      qual_tag: item.qual_tag || 'Peace Protected',
+      updated_at: nowIso,
+    });
+
+    setPinnedTaskId(activatedTaskId);
+    setWaitingOpen(false);
+    setActiveTab('execute');
+    showToast(t('waiting.movedToActiveToast'));
   };
 
   const handleNudgeWaiting = (item: WaitingForItem) => {
@@ -419,6 +588,7 @@ const CockpitShell: React.FC<{
           ? {
               ...w,
               status: 'WAITING',
+              wait_type: 'FOLLOW_UP',
               sent_at: preservedSent,
               followup_due_at: nextDueIso,
               nudge_count: nextNudge,
@@ -431,6 +601,7 @@ const CockpitShell: React.FC<{
             tk.id === linkedTaskId
               ? {
                   ...tk,
+                  wait_type: 'FOLLOW_UP',
                   sent_at: preservedSent,
                   followup_due_at: nextDueIso,
                   nudge_count: nextNudge,
@@ -445,6 +616,7 @@ const CockpitShell: React.FC<{
     if (item.source === 'Tasks' && linkedTask) {
       const nextMeta: WaitingMetadata = {
         ...extractTaskWaitingMetadata(linkedTask),
+        wait_type: 'FOLLOW_UP',
         sent_at: preservedSent,
         followup_due_at: nextDueIso,
         nudge_count: nextNudge,
@@ -464,6 +636,7 @@ const CockpitShell: React.FC<{
         thread_id: item.thread_ref || item.id,
         id: item.id,
         task_id: item.task_id ?? '',
+        wait_type: 'FOLLOW_UP',
         sent_at: preservedSent,
         followup_due_at: nextDueIso,
         nudge_count: nextNudge,
@@ -704,6 +877,27 @@ const CockpitShell: React.FC<{
     () => getActiveWaitingItems(activeSnap, nowMs),
     [activeSnap, nowMs],
   );
+  const waitingCounts = useMemo(
+    () => getActionableWaitingCounts(activeWaiting),
+    [activeWaiting],
+  );
+  const openWaitingDrawer = useCallback(
+    (preferredTab?: WaitingType) => {
+      const nextTab: WaitingType =
+        preferredTab ??
+        (waitingCounts.repliedCount > 0 || waitingCounts.due72hCount > 0
+          ? 'FOLLOW_UP'
+          : waitingCounts.dateReadyCount > 0
+            ? 'WAITING_DATE'
+            : waitingCounts.followUpCount > 0
+              ? 'FOLLOW_UP'
+              : 'WAITING_DATE');
+      setWaitingTab(nextTab);
+      setWaitingTabSeq((n) => n + 1);
+      setWaitingOpen(true);
+    },
+    [waitingCounts],
+  );
   const completedHistory = useMemo(
     () => getCompletedHistory(activeSnap, nowMs),
     [activeSnap, nowMs],
@@ -765,12 +959,13 @@ const CockpitShell: React.FC<{
         )}
         <BrainParkBar
           parkedCount={activeBrainParkItems.length}
-          waitCount={activeWaiting.all.length}
-          waitDueCount={activeWaiting.dueNow.length}
-          waitRepliedCount={activeWaiting.replied.length}
+          waitCount={waitingCounts.totalCount}
+          waitDueCount={waitingCounts.due72hCount}
+          waitRepliedCount={waitingCounts.repliedCount}
+          waitDateReadyCount={waitingCounts.dateReadyCount}
           onCapture={handleBrainPark}
           onOpenDrawer={() => setBrainParkOpen(true)}
-          onOpenWaiting={() => setWaitingOpen(true)}
+          onOpenWaiting={() => openWaitingDrawer()}
           onToast={showToast}
         />
       </div>
@@ -781,6 +976,7 @@ const CockpitShell: React.FC<{
           <WellnessView
             snapshot={activeSnap}
             completedHistory={completedHistory}
+            waiting={activeWaiting}
             rawEnergyPct={prefs.rawEnergyPct}
             weights={prefs.fairMeterWeights}
             horizon={wellnessWindow}
@@ -792,6 +988,7 @@ const CockpitShell: React.FC<{
               setCompletedOpen(true);
             }}
             onOpenTile={setActiveTileDrawer}
+            onOpenWaitingTab={(tab) => openWaitingDrawer(tab)}
             onUpdateWeights={(fairMeterWeights: FairMeterWeights) =>
               onUpdatePrefs({ fairMeterWeights })
             }
@@ -824,15 +1021,16 @@ const CockpitShell: React.FC<{
             prefs={prefs}
             pinnedTaskId={pinnedTaskId}
             openKitTaskId={openKitTaskId}
-            waitCount={activeWaiting.all.length}
-            waitDueCount={activeWaiting.dueNow.length}
-            waitRepliedCount={activeWaiting.replied.length}
+            waitCount={waitingCounts.totalCount}
+            waitDueCount={waitingCounts.due72hCount}
+            waitRepliedCount={waitingCounts.repliedCount}
+            waitDateReadyCount={waitingCounts.dateReadyCount}
             onUpdatePrefs={onUpdatePrefs}
             onPinTask={setPinnedTaskId}
             onCompleteTask={handleCompleteTask}
             onWaitTask={handleWaitTask}
             onUpdateKit={handleUpdateKit}
-            onOpenWaiting={() => setWaitingOpen(true)}
+            onOpenWaiting={() => openWaitingDrawer()}
             onToast={showToast}
           />
         )}
@@ -886,7 +1084,7 @@ const CockpitShell: React.FC<{
         pinnedTaskId={pinnedTaskId}
         onClose={() => setSearchOpen(false)}
         onJumpToTask={handlePlugDrainAction}
-        onOpenWaiting={() => setWaitingOpen(true)}
+        onOpenWaiting={(tab) => openWaitingDrawer(tab)}
         onOpenGatekeeper={() => setActiveTab('gatekeeper')}
         onOpenAutopilot={() => setActiveTab('autopilot')}
         onReopenCompleted={handleReopenCompleted}
@@ -901,15 +1099,19 @@ const CockpitShell: React.FC<{
         onToast={showToast}
       />
 
-      {/* Waiting For 72h Drawer */}
+      {/* Waiting For & Follow-Up Drawer */}
       <WaitingForDrawer
         open={waitingOpen}
-        replied={activeWaiting.replied}
-        dueNow={activeWaiting.dueNow}
-        waitingSoon={activeWaiting.waitingSoon}
+        initialTab={waitingTab}
+        tabSelectSeq={waitingTabSeq}
+        followUps={activeWaiting.followUps}
+        waitingByDate={activeWaiting.waitingByDate}
+        nowMs={nowMs}
         onClose={() => setWaitingOpen(false)}
         onNudge={handleNudgeWaiting}
         onGotReply={handleResolveWaiting}
+        onActivateWaiting={handleActivateWaiting}
+        onUpdateWaitingDate={handleUpdateWaitingDate}
         onToast={showToast}
       />
 
@@ -931,6 +1133,7 @@ const CockpitShell: React.FC<{
         resetSeq={windowResetSeq}
         snapshot={activeSnap}
         completedHistory={completedHistory}
+        waiting={activeWaiting}
         rawEnergyPct={prefs.rawEnergyPct}
         nowMs={nowMs}
         onClose={() => setActiveTileDrawer(null)}
@@ -941,6 +1144,7 @@ const CockpitShell: React.FC<{
         onLogFun={handleLogFunAction}
         onOpenGatekeeper={() => setActiveTab('gatekeeper')}
         onOpenFocus={() => setActiveTab('focus')}
+        onOpenWaitingTab={(tab) => openWaitingDrawer(tab)}
         onToast={showToast}
       />
 

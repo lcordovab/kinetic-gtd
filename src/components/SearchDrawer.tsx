@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
+  CalendarClock,
   Check,
   CheckCircle2,
   Copy,
@@ -27,10 +28,12 @@ import type {
   GroupedCompletedHistory,
   KineticSnapshot,
   TaskItem,
+  WaitingType,
 } from '../types/gtd';
 import { useI18n } from '../lib/i18n';
 import { copyText } from '../lib/clipboard';
 import {
+  formatWaitingShortDate,
   getActiveWaitingItems,
   getAutopilotNotes,
   getAutopilotTitle,
@@ -42,6 +45,7 @@ import {
   getTaskTitle,
   getWaitingDisplaySubject,
   getWaitingGmailUrl,
+  resolveWaitingThreadUrl,
 } from '../lib/sheetsApi';
 import {
   searchSnapshot,
@@ -59,7 +63,7 @@ interface SearchDrawerProps {
   pinnedTaskId: string | null;
   onClose: () => void;
   onJumpToTask: (task: TaskItem) => void;
-  onOpenWaiting: () => void;
+  onOpenWaiting: (tab?: WaitingType) => void;
   onOpenGatekeeper: () => void;
   onOpenAutopilot: () => void;
   onReopenCompleted: (item: CompletedHistoryItem) => void;
@@ -254,8 +258,15 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
     }
 
     if (res.kind === 'waiting') {
-      const { item, timing } = res.entry;
-      const isReplied = item.status === 'REPLIED';
+      const { item, timing, waitType, dateTiming } = res.entry;
+      const isDateBound = waitType === 'WAITING_DATE';
+      const isReplied = !isDateBound && item.status === 'REPLIED';
+      const isDateReached = isDateBound && Boolean(dateTiming?.isDateReached);
+      const shortDate =
+        isDateBound && dateTiming?.waitUntilDate
+          ? formatWaitingShortDate(dateTiming.waitUntilDate, lang)
+          : '';
+      const hasDirectThread = Boolean(resolveWaitingThreadUrl(item.thread_ref));
       const gmailUrl = getWaitingGmailUrl(item);
 
       return (
@@ -264,13 +275,33 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
           className={`rounded-2xl border p-3.5 space-y-2 ${
             isReplied
               ? 'bg-sage-bg/35 border-sage-border'
-              : timing.isOverdue72h
+              : timing.isOverdue72h || isDateReached
                 ? 'bg-amberwarm-bg/30 border-amberwarm-border'
                 : 'bg-canvas border-hairline'
           }`}
         >
           <div className="flex flex-wrap items-center gap-1.5">
-            {isReplied ? (
+            {isDateBound ? (
+              isDateReached ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-[10px] font-bold">
+                  <CalendarClock className="w-3 h-3 shrink-0" />
+                  <span>
+                    {shortDate
+                      ? t('search.statusWaitingReadyDate', { date: shortDate })
+                      : t('waiting.readyNowBadge')}
+                  </span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text text-[10px] font-bold">
+                  <CalendarClock className="w-3 h-3 shrink-0" />
+                  <span>
+                    {shortDate
+                      ? t('search.statusWaitingDate', { date: shortDate })
+                      : t('search.statusWaiting')}
+                  </span>
+                </span>
+              )
+            ) : isReplied ? (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sage-bg border border-sage-border text-sage-text text-[10px] font-bold">
                 <MailCheck className="w-3 h-3 shrink-0" />
                 <span>{t('search.statusReplied')}</span>
@@ -283,7 +314,7 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
             ) : (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text text-[10px] font-bold">
                 <Hourglass className="w-3 h-3 shrink-0" />
-                <span>{t('search.statusWaiting')}</span>
+                <span>{t('search.statusFollowUp72h')}</span>
               </span>
             )}
             {item.recipient && (
@@ -298,25 +329,29 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
           </h3>
 
           <div className="flex flex-wrap items-center justify-end gap-2 pt-0.5">
-            <a
-              href={gmailUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="min-h-[40px] px-3 rounded-xl bg-surface border border-hairline hover:border-accent/40 text-accent text-xs font-bold flex items-center gap-1.5"
-            >
-              <Mail className="w-3.5 h-3.5 shrink-0" />
-              <span>{t('search.actionOpenGmail')}</span>
-              <ExternalLink className="w-3 h-3 shrink-0 opacity-80" />
-            </a>
+            {(!isDateBound || hasDirectThread) && (
+              <a
+                href={gmailUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[40px] px-3 rounded-xl bg-surface border border-hairline hover:border-accent/40 text-accent text-xs font-bold flex items-center gap-1.5"
+              >
+                <Mail className="w-3.5 h-3.5 shrink-0" />
+                <span>{t('search.actionOpenGmail')}</span>
+                <ExternalLink className="w-3 h-3 shrink-0 opacity-80" />
+              </a>
+            )}
             <button
               type="button"
               onClick={() => {
                 onClose();
-                onOpenWaiting();
+                onOpenWaiting(isDateBound ? 'WAITING_DATE' : 'FOLLOW_UP');
               }}
               className="min-h-[40px] px-3 rounded-xl bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text text-xs font-bold flex items-center gap-1.5"
             >
-              <span>{t('search.actionOpenWaiting')}</span>
+              <span>
+                {isDateBound ? t('search.actionOpenWaitingDate') : t('search.actionOpenFollowUp')}
+              </span>
               <ArrowRight className="w-3.5 h-3.5 shrink-0" />
             </button>
           </div>

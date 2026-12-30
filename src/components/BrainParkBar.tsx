@@ -26,6 +26,7 @@ interface BrainParkBarProps {
   waitCount: number;
   waitDueCount: number;
   waitRepliedCount?: number;
+  waitDateReadyCount?: number;
   onCapture: (text: string, lang: Lang) => void;
   onOpenDrawer: () => void;
   onOpenWaiting: () => void;
@@ -37,6 +38,7 @@ export const BrainParkBar: React.FC<BrainParkBarProps> = ({
   waitCount,
   waitDueCount,
   waitRepliedCount = 0,
+  waitDateReadyCount = 0,
   onCapture,
   onOpenDrawer,
   onOpenWaiting,
@@ -96,7 +98,8 @@ export const BrainParkBar: React.FC<BrainParkBarProps> = ({
     }
   };
 
-  const hasUrgentBadge = waitRepliedCount > 0 || waitDueCount > 0;
+  const amberCount = waitDueCount + waitDateReadyCount;
+  const hasUrgentBadge = waitRepliedCount > 0 || amberCount > 0;
 
   return (
     <div className="w-full bg-canvas/95 backdrop-blur border-b border-hairline px-2.5 py-2">
@@ -152,10 +155,10 @@ export const BrainParkBar: React.FC<BrainParkBarProps> = ({
           <button
             type="button"
             onClick={onOpenWaiting}
-            aria-label={t('waiting.openDrawerAria', { count: waitCount, due: waitDueCount })}
+            aria-label={t('waiting.openDrawerAria', { count: waitCount, due: amberCount })}
             className={`flex-1 min-w-0 min-h-[44px] px-2.5 rounded-2xl border flex items-center gap-1.5 text-[11px] font-bold tabular-nums transition-colors ${
               hasUrgentBadge
-                ? waitDueCount > 0
+                ? amberCount > 0
                   ? 'justify-between bg-surface border-amberwarm-border text-ink hover:bg-amberwarm-bg/30'
                   : 'justify-between bg-surface border-sage-border text-ink hover:bg-sage-bg/30'
                 : waitCount > 0
@@ -166,7 +169,7 @@ export const BrainParkBar: React.FC<BrainParkBarProps> = ({
             <span className="inline-flex items-center gap-1 min-w-0">
               <Clock
                 className={`w-3.5 h-3.5 shrink-0 ${
-                  waitDueCount > 0
+                  amberCount > 0
                     ? 'text-amberwarm-text'
                     : waitRepliedCount > 0
                       ? 'text-sage-text'
@@ -183,9 +186,13 @@ export const BrainParkBar: React.FC<BrainParkBarProps> = ({
                     {t('waiting.repliedShortBadge', { count: waitRepliedCount })}
                   </span>
                 )}
-                {waitDueCount > 0 && (
+                {amberCount > 0 && (
                   <span className="px-1.5 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-[10px] font-extrabold whitespace-nowrap shrink-0">
-                    {t('waiting.dueBadge', { count: waitDueCount })}
+                    {waitDueCount > 0 && waitDateReadyCount > 0
+                      ? t('waiting.actionableShortBadge', { count: amberCount })
+                      : waitDueCount > 0
+                        ? t('waiting.dueBadge', { count: waitDueCount })
+                        : t('waiting.readyShortBadge', { count: waitDateReadyCount })}
                   </span>
                 )}
               </span>

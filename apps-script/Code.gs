@@ -8,6 +8,11 @@
  *   thread_id | recipient | subject | sent_at | followup_due_at |
  *   nudge_count | status | updated_at | draft_created
  *
+ * Optional differentiation columns (`Waiting_For` & `Tasks`):
+ *   wait_type (FOLLOW_UP | WAITING_DATE) | wait_until_date (YYYY-MM-DD)
+ *   For Tasks-backed items, wait_type and wait_until_date are also persisted
+ *   inside `Tasks.kit_json._waiting`.
+ *
  * Manual-only rule: `REPLIED` rows remain active in the cockpit until manually
  * resolved via `RESOLVE_WAITING`, which also removes the `GTD-Wait` Gmail label.
  *
@@ -23,8 +28,75 @@ function jsonResponse(payload) {
     .setMimeType(ContentService.MimeType.JSON);
 }
 
-function normalizeCellValue(val) {
+function formatDateOnly(val, tz) {
+  if (val === null || val === undefined || val === "") return "";
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, tz || "UTC", "yyyy-MM-dd");
+  }
+  var s = String(val).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  var parsed = Date.parse(s);
+  if (!isNaN(parsed)) {
+    return Utilities.formatDate(new Date(parsed), tz || "UTC", "yyyy-MM-dd");
+  }
+  return s;
+}
+
+function normalizeCellValue(val, headerName, tz) {
+  var h = String(headerName || "").trim().toLowerCase();
+  if (h === "wait_until_date" || h === "next_due_date") {
+    return formatDateOnly(val, tz);
+  }
   return val instanceof Date ? val.toISOString() : val;
+}
+
+function normalizeWaitTypeGas(val) {
+  var s = String(val || "").trim().toUpperCase().replace(/[\s-]+/g, "_");
+  if (
+    s === "WAITING_DATE" ||
+    s === "WAIT_DATE" ||
+    s === "WAITING_BY_DATE" ||
+    s === "BY_DATE" ||
+    s === "DATE"
+  ) {
+    return "WAITING_DATE";
+  }
+  if (s === "FOLLOW_UP" || s === "FOLLOWUP" || s === "EMAIL" || s === "72H") {
+    return "FOLLOW_UP";
+  }
+  return "";
+}
+
+function isGmailHexThreadId(val) {
+  return /^[0-9a-f]{12,32}$/i.test(String(val || "").trim());
+}
+
+function setDateOnlyCell(sheet, rowOneIndexed, colOneIndexed, dateStr) {
+  var range = sheet.getRange(rowOneIndexed, colOneIndexed);
+  range.setNumberFormat("@");
+  range.setValue(String(dateStr || "").trim());
+}
+
+function findWaitingForRow(wfData, targetThreadId, targetId) {
+  if (!wfData || wfData.length <= 1) return -1;
+  var headers = wfData[0];
+  var threadCol = getHeaderIndex(headers, "thread_id");
+  var idCol = getHeaderIndex(headers, "id");
+  var cleanThread = String(targetThreadId || "").trim();
+  var cleanId = String(targetId || "").trim();
+
+  for (var i = 1; i < wfData.length; i++) {
+    if (cleanThread && threadCol !== -1 && String(wfData[i][threadCol] || "").trim() === cleanThread) {
+      return i;
+    }
+    if (cleanId && idCol !== -1 && String(wfData[i][idCol] || "").trim() === cleanId) {
+      return i;
+    }
+    if (cleanId && threadCol !== -1 && String(wfData[i][threadCol] || "").trim() === cleanId) {
+      return i;
+    }
+  }
+  return -1;
 }
 
 function isRowEmpty(row) {
@@ -72,6 +144,8 @@ function updateTaskWaitingFallback(ss, taskId, mode, data, nowIso) {
   var statusCol = getHeaderIndex(headers, "status");
   var kitCol = getHeaderIndex(headers, "kit_json");
   var updatedCol = getHeaderIndex(headers, "updated_at");
+  var waitTypeCol = getHeaderIndex(headers, "wait_type");
+  var waitDateCol = getHeaderIndex(headers, "wait_until_date");
   if (idCol === -1) return false;
 
   var targetId = String(taskId).trim();
@@ -88,7 +162,98 @@ function updateTaskWaitingFallback(ss, taskId, mode, data, nowIso) {
       return true;
     }
 
+    if (mode === "ACTIVATE") {
+      if (statusCol !== -1) {
+        tasksSheet.getRange(r + 1, statusCol + 1).setValue("ACTIVE");
+      }
+      if (waitTypeCol !== -1) {
+        tasksSheet.getRange(r + 1, waitTypeCol + 1).setValue("");
+      }
+      if (waitDateCol !== -1) {
+        setDateOnlyCell(tasksSheet, r + 1, waitDateCol + 1, "");
+      }
+      if (kitCol !== -1) {
+        var actKit = parseKitObject(rows[r][kitCol]);
+        if (actKit._waiting) {
+          delete actKit._waiting;
+          tasksSheet.getRange(r + 1, kitCol + 1).setValue(JSON.stringify(actKit));
+        }
+      }
+      if (updatedCol !== -1) {
+        tasksSheet.getRange(r + 1, updatedCol + 1).setValue(nowIso);
+      }
+      return true;
+    }
+
+    if (mode === "MOVE_TO_WAIT") {
+      var moveType = normalizeWaitTypeGas(data.wait_type);
+      var moveDate = String(data.wait_until_date || "").trim();
+      if (statusCol !== -1) {
+        tasksSheet.getRange(r + 1, statusCol + 1).setValue("WAIT");
+      }
+      if (waitTypeCol !== -1 && moveType) {
+        tasksSheet.getRange(r + 1, waitTypeCol + 1).setValue(moveType);
+      }
+      if (waitDateCol !== -1 && moveDate) {
+        setDateOnlyCell(tasksSheet, r + 1, waitDateCol + 1, moveDate);
+      }
+      if (kitCol !== -1) {
+        var moveKit = parseKitObject(rows[r][kitCol]);
+        var moveMeta =
+          moveKit._waiting && typeof moveKit._waiting === "object" ? moveKit._waiting : {};
+        if (moveType) moveMeta.wait_type = moveType;
+        if (moveDate) moveMeta.wait_until_date = moveDate;
+        if (data.sent_at) moveMeta.sent_at = String(data.sent_at).trim();
+        if (moveType === "WAITING_DATE") {
+          delete moveMeta.followup_due_at;
+        } else if (data.followup_due_at) {
+          moveMeta.followup_due_at = String(data.followup_due_at).trim();
+        }
+        if (data.nudge_count !== undefined) {
+          var moveNudge = Number(data.nudge_count);
+          if (isFinite(moveNudge) && moveNudge >= 0) {
+            moveMeta.nudge_count = Math.round(moveNudge);
+          }
+        }
+        if (data.recipient_lang) moveMeta.recipient_lang = String(data.recipient_lang).trim();
+        moveKit._waiting = moveMeta;
+        tasksSheet.getRange(r + 1, kitCol + 1).setValue(JSON.stringify(moveKit));
+      }
+      if (updatedCol !== -1) {
+        tasksSheet.getRange(r + 1, updatedCol + 1).setValue(nowIso);
+      }
+      return true;
+    }
+
+    if (mode === "UPDATE_DATE") {
+      var nextWaitDate = String(data.wait_until_date || "").trim();
+      if (waitTypeCol !== -1) {
+        tasksSheet.getRange(r + 1, waitTypeCol + 1).setValue("WAITING_DATE");
+      }
+      if (waitDateCol !== -1) {
+        setDateOnlyCell(tasksSheet, r + 1, waitDateCol + 1, nextWaitDate);
+      }
+      if (kitCol !== -1) {
+        var dateKit = parseKitObject(rows[r][kitCol]);
+        var dateMeta =
+          dateKit._waiting && typeof dateKit._waiting === "object" ? dateKit._waiting : {};
+        dateMeta.wait_type = "WAITING_DATE";
+        dateMeta.wait_until_date = nextWaitDate;
+        delete dateMeta.followup_due_at;
+        dateKit._waiting = dateMeta;
+        tasksSheet.getRange(r + 1, kitCol + 1).setValue(JSON.stringify(dateKit));
+      }
+      if (updatedCol !== -1) {
+        tasksSheet.getRange(r + 1, updatedCol + 1).setValue(nowIso);
+      }
+      return true;
+    }
+
     if (mode === "NUDGE") {
+      var nudgeType = normalizeWaitTypeGas(data.wait_type) || "FOLLOW_UP";
+      if (waitTypeCol !== -1) {
+        tasksSheet.getRange(r + 1, waitTypeCol + 1).setValue(nudgeType);
+      }
       if (kitCol !== -1) {
         var kitObj = parseKitObject(rows[r][kitCol]);
         var existingMeta =
@@ -106,10 +271,12 @@ function updateTaskWaitingFallback(ss, taskId, mode, data, nowIso) {
         var nextSent = String(data.sent_at || existingMeta.sent_at || nowIso).trim();
 
         kitObj._waiting = {
+          wait_type: nudgeType,
           sent_at: nextSent,
           followup_due_at: nextDue,
           nudge_count: nextNudge
         };
+        if (existingMeta.wait_until_date) kitObj._waiting.wait_until_date = existingMeta.wait_until_date;
         if (existingMeta.thread_ref) kitObj._waiting.thread_ref = existingMeta.thread_ref;
         if (existingMeta.recipient_lang) kitObj._waiting.recipient_lang = existingMeta.recipient_lang;
         if (existingMeta.recipient) kitObj._waiting.recipient = existingMeta.recipient;
@@ -137,6 +304,7 @@ function doGet(e) {
     }
 
     var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sheetTz = ss.getSpreadsheetTimeZone() || "UTC";
     var payload = {
       status: "success",
       timestamp: new Date().toISOString(),
@@ -181,7 +349,7 @@ function doGet(e) {
         for (var c = 0; c < headers.length; c++) {
           var key = String(headers[c] || "").trim();
           if (!key) continue;
-          rowObj[key] = normalizeCellValue(data[r][c]);
+          rowObj[key] = normalizeCellValue(data[r][c], key, sheetTz);
         }
         rows.push(rowObj);
       }
@@ -403,72 +571,67 @@ function doPost(e) {
     }
 
     if (action === "MOVE_TO_WAIT") {
-      var taskSh = ss.getSheetByName("Tasks");
-      var d = taskSh.getDataRange().getValues();
-      var idX = getHeaderIndex(d[0], "id");
-      var stX = getHeaderIndex(d[0], "status");
-      var upX = getHeaderIndex(d[0], "updated_at");
-
-      for (var w = 1; w < d.length; w++) {
-        if (String(d[w][idX]) === String(data.task_id)) {
-          taskSh.getRange(w + 1, stX + 1).setValue("WAIT");
-          if (upX !== -1) {
-            taskSh.getRange(w + 1, upX + 1).setValue(nowIso);
-          }
-          break;
-        }
-      }
-      return jsonResponse({ status: "success" });
+      var moved = updateTaskWaitingFallback(
+        ss,
+        String(data.task_id || "").trim(),
+        "MOVE_TO_WAIT",
+        data,
+        nowIso
+      );
+      return jsonResponse({ status: "success", task_id: data.task_id, matched: moved });
     }
 
     if (action === "NUDGE_WAITING") {
-      var targetThreadId = String(data.thread_id || data.thread_ref || data.id || "").trim();
+      var targetThreadId = String(data.thread_id || data.thread_ref || "").trim();
+      var targetId = String(data.id || "").trim();
       var targetTaskId = String(data.task_id || data.id || "").trim();
       var wfUpdatedAt = String(data.updated_at || nowIso).trim();
       var nextFollowupDue =
         String(data.followup_due_at || "").trim() ||
         new Date(Date.now() + FOLLOWUP_WINDOW_MS).toISOString();
+      var nudgeWaitType = normalizeWaitTypeGas(data.wait_type) || "FOLLOW_UP";
       var matchedWaiting = false;
 
       var wfSheet = ss.getSheetByName("Waiting_For");
-      if (wfSheet && targetThreadId) {
+      if (wfSheet && (targetThreadId || targetId)) {
         var wfData = wfSheet.getDataRange().getValues();
-        if (wfData.length > 1) {
+        var wfRowIdx = findWaitingForRow(wfData, targetThreadId, targetId);
+        if (wfRowIdx !== -1) {
           var wfHeaders = wfData[0];
-          var wfThreadCol = getHeaderIndex(wfHeaders, "thread_id");
           var wfDueCol = getHeaderIndex(wfHeaders, "followup_due_at");
           var wfNudgeCol = getHeaderIndex(wfHeaders, "nudge_count");
           var wfStatusCol = getHeaderIndex(wfHeaders, "status");
           var wfUpdatedCol = getHeaderIndex(wfHeaders, "updated_at");
+          var wfTypeCol = getHeaderIndex(wfHeaders, "wait_type");
+          var wfDateCol = getHeaderIndex(wfHeaders, "wait_until_date");
 
-          if (wfThreadCol !== -1) {
-            for (var wf = 1; wf < wfData.length; wf++) {
-              if (String(wfData[wf][wfThreadCol]).trim() === targetThreadId) {
-                var currentNudge = wfNudgeCol !== -1 ? Number(wfData[wf][wfNudgeCol]) : 0;
-                if (!isFinite(currentNudge) || currentNudge < 0) currentNudge = 0;
-                var requestedNudge = Number(data.nudge_count);
-                var nextNudge = Math.max(
-                  currentNudge + 1,
-                  isFinite(requestedNudge) && requestedNudge > 0 ? Math.round(requestedNudge) : 0
-                );
+          var currentNudge = wfNudgeCol !== -1 ? Number(wfData[wfRowIdx][wfNudgeCol]) : 0;
+          if (!isFinite(currentNudge) || currentNudge < 0) currentNudge = 0;
+          var requestedNudge = Number(data.nudge_count);
+          var nextNudge = Math.max(
+            currentNudge + 1,
+            isFinite(requestedNudge) && requestedNudge > 0 ? Math.round(requestedNudge) : 0
+          );
 
-                if (wfNudgeCol !== -1) {
-                  wfSheet.getRange(wf + 1, wfNudgeCol + 1).setValue(nextNudge);
-                }
-                if (wfDueCol !== -1) {
-                  wfSheet.getRange(wf + 1, wfDueCol + 1).setValue(nextFollowupDue);
-                }
-                if (wfStatusCol !== -1) {
-                  wfSheet.getRange(wf + 1, wfStatusCol + 1).setValue("WAITING");
-                }
-                if (wfUpdatedCol !== -1) {
-                  wfSheet.getRange(wf + 1, wfUpdatedCol + 1).setValue(wfUpdatedAt);
-                }
-                matchedWaiting = true;
-                break;
-              }
-            }
+          if (wfNudgeCol !== -1) {
+            wfSheet.getRange(wfRowIdx + 1, wfNudgeCol + 1).setValue(nextNudge);
           }
+          if (wfDueCol !== -1) {
+            wfSheet.getRange(wfRowIdx + 1, wfDueCol + 1).setValue(nextFollowupDue);
+          }
+          if (wfStatusCol !== -1) {
+            wfSheet.getRange(wfRowIdx + 1, wfStatusCol + 1).setValue("WAITING");
+          }
+          if (wfTypeCol !== -1) {
+            wfSheet.getRange(wfRowIdx + 1, wfTypeCol + 1).setValue(nudgeWaitType);
+          }
+          if (wfDateCol !== -1 && data.wait_until_date !== undefined) {
+            setDateOnlyCell(wfSheet, wfRowIdx + 1, wfDateCol + 1, data.wait_until_date);
+          }
+          if (wfUpdatedCol !== -1) {
+            wfSheet.getRange(wfRowIdx + 1, wfUpdatedCol + 1).setValue(wfUpdatedAt);
+          }
+          matchedWaiting = true;
         }
       }
 
@@ -478,41 +641,198 @@ function doPost(e) {
 
       return jsonResponse({
         status: "success",
-        thread_id: targetThreadId,
+        thread_id: targetThreadId || targetId,
         matched_waiting_for: matchedWaiting
       });
     }
 
+    if (action === "UPDATE_WAITING_DATE") {
+      var updThreadId = String(data.thread_id || data.thread_ref || "").trim();
+      var updId = String(data.id || "").trim();
+      var updTaskId = String(data.task_id || "").trim();
+      var updFallbackTaskId = String(data.task_id || data.id || "").trim();
+      var updUpdatedAt = String(data.updated_at || nowIso).trim();
+      var updWaitDate = formatDateOnly(data.wait_until_date, ss.getSpreadsheetTimeZone() || "UTC");
+      var matchedDateWf = false;
+      var matchedDateTask = false;
+
+      var dSheet = ss.getSheetByName("Waiting_For");
+      if (dSheet && (updThreadId || updId)) {
+        var dData = dSheet.getDataRange().getValues();
+        var dRowIdx = findWaitingForRow(dData, updThreadId, updId);
+        if (dRowIdx !== -1) {
+          var dHeaders = dData[0];
+          var dTypeCol = getHeaderIndex(dHeaders, "wait_type");
+          var dDateCol = getHeaderIndex(dHeaders, "wait_until_date");
+          var dStatusCol = getHeaderIndex(dHeaders, "status");
+          var dDueCol = getHeaderIndex(dHeaders, "followup_due_at");
+          var dUpdatedCol = getHeaderIndex(dHeaders, "updated_at");
+
+          if (dTypeCol !== -1) {
+            dSheet.getRange(dRowIdx + 1, dTypeCol + 1).setValue("WAITING_DATE");
+          }
+          if (dDateCol !== -1) {
+            setDateOnlyCell(dSheet, dRowIdx + 1, dDateCol + 1, updWaitDate);
+          }
+          if (dStatusCol !== -1) {
+            dSheet.getRange(dRowIdx + 1, dStatusCol + 1).setValue("WAITING");
+          }
+          if (dDueCol !== -1) {
+            dSheet.getRange(dRowIdx + 1, dDueCol + 1).setValue("");
+          }
+          if (dUpdatedCol !== -1) {
+            dSheet.getRange(dRowIdx + 1, dUpdatedCol + 1).setValue(updUpdatedAt);
+          }
+          matchedDateWf = true;
+        }
+      }
+
+      if (updTaskId) {
+        matchedDateTask = updateTaskWaitingFallback(ss, updTaskId, "UPDATE_DATE", {
+          wait_until_date: updWaitDate
+        }, updUpdatedAt);
+      } else if (!matchedDateWf && updFallbackTaskId) {
+        matchedDateTask = updateTaskWaitingFallback(ss, updFallbackTaskId, "UPDATE_DATE", {
+          wait_until_date: updWaitDate
+        }, updUpdatedAt);
+      }
+
+      return jsonResponse({
+        status: "success",
+        wait_type: "WAITING_DATE",
+        wait_until_date: updWaitDate,
+        matched_waiting_for: matchedDateWf,
+        matched_task: matchedDateTask
+      });
+    }
+
+    if (action === "ACTIVATE_WAITING_TASK") {
+      var actThreadId = String(data.thread_id || data.thread_ref || "").trim();
+      var actId = String(data.id || "").trim();
+      var actTaskId = String(data.task_id || "").trim();
+      var actFallbackTaskId = String(data.task_id || data.id || "").trim();
+      var actUpdatedAt = String(data.updated_at || nowIso).trim();
+      var matchedActWf = false;
+      var matchedActTask = false;
+      var createdActTask = false;
+
+      var aWfSheet = ss.getSheetByName("Waiting_For");
+      if (aWfSheet && (actThreadId || actId)) {
+        var aWfData = aWfSheet.getDataRange().getValues();
+        var aWfRowIdx = findWaitingForRow(aWfData, actThreadId, actId);
+        if (aWfRowIdx !== -1) {
+          var aWfHeaders = aWfData[0];
+          var aWfStatusCol = getHeaderIndex(aWfHeaders, "status");
+          var aWfUpdatedCol = getHeaderIndex(aWfHeaders, "updated_at");
+          if (aWfStatusCol !== -1) {
+            aWfSheet.getRange(aWfRowIdx + 1, aWfStatusCol + 1).setValue("RESOLVED");
+          }
+          if (aWfUpdatedCol !== -1) {
+            aWfSheet.getRange(aWfRowIdx + 1, aWfUpdatedCol + 1).setValue(actUpdatedAt);
+          }
+          matchedActWf = true;
+        }
+      }
+
+      if (actTaskId) {
+        matchedActTask = updateTaskWaitingFallback(ss, actTaskId, "ACTIVATE", data, actUpdatedAt);
+      } else if (actFallbackTaskId) {
+        matchedActTask = updateTaskWaitingFallback(ss, actFallbackTaskId, "ACTIVATE", data, actUpdatedAt);
+      }
+
+      if (!matchedActTask && String(data.title_en || "").trim()) {
+        var tSheet = ss.getSheetByName("Tasks");
+        if (tSheet) {
+          var tRows = tSheet.getDataRange().getValues();
+          if (tRows.length >= 1) {
+            var tHeaders = tRows[0];
+            var newRow = new Array(tHeaders.length);
+            for (var nh = 0; nh < tHeaders.length; nh++) newRow[nh] = "";
+            var setField = function(name, value) {
+              var idx = getHeaderIndex(tHeaders, name);
+              if (idx !== -1) newRow[idx] = value;
+            };
+            var newId = String(data.new_task_id || ("wf_act_" + (actId || Date.now()))).trim();
+            setField("id", newId);
+            setField("status", "ACTIVE");
+            setField("decay", "MD");
+            setField("energy", "E-Low");
+            setField("context", String(data.context || "#MOBILE").trim());
+            setField("time_mins", 5);
+            setField("burn_rate_eur_wk", 0);
+            setField("days_open", 0);
+            setField("project_code", "NONE");
+            setField("title_en", String(data.title_en || "").trim());
+            setField("title_it", String(data.title_it || data.title_en || "").trim());
+            setField("title_es", String(data.title_es || data.title_en || "").trim());
+            setField("title_pt", String(data.title_pt || data.title_en || "").trim());
+            setField("silent_decay_en", String(data.notes || "").trim());
+            setField("qual_tag", String(data.qual_tag || "Peace Protected").trim());
+            setField("updated_at", actUpdatedAt);
+            if (String(data.recipient || "").trim()) {
+              setField("kit_json", JSON.stringify({ Contact: String(data.recipient).trim() }));
+            }
+            tSheet.appendRow(newRow);
+            createdActTask = true;
+          }
+        }
+      }
+
+      if (matchedActWf && isGmailHexThreadId(actThreadId)) {
+        try {
+          var actWaitLabel = GmailApp.getUserLabelByName("GTD-Wait");
+          if (actWaitLabel) {
+            var actThread = GmailApp.getThreadById(actThreadId);
+            if (actThread) {
+              actThread.removeLabel(actWaitLabel);
+            }
+          }
+        } catch (actGmailErr) {
+          // Non-fatal if Gmail label scope is unavailable
+        }
+      }
+
+      return jsonResponse({
+        status: "success",
+        matched_waiting_for: matchedActWf,
+        matched_task: matchedActTask,
+        created_task: createdActTask
+      });
+    }
+
     if (action === "RESOLVE_WAITING") {
-      var resolveThreadId = String(data.thread_id || data.thread_ref || data.id || "").trim();
+      var resolveThreadId = String(data.thread_id || data.thread_ref || "").trim();
+      var resolveId = String(data.id || "").trim();
       var resolveTaskId = String(data.task_id || "").trim();
       var resolveFallbackTaskId = String(data.task_id || data.id || "").trim();
       var resolvedUpdatedAt = String(data.updated_at || data.resolved_at || nowIso).trim();
       var matchedResolve = false;
 
       var rSheet = ss.getSheetByName("Waiting_For");
-      if (rSheet && resolveThreadId) {
+      if (rSheet && (resolveThreadId || resolveId)) {
         var rData = rSheet.getDataRange().getValues();
-        if (rData.length > 1) {
+        var rRowIdx = findWaitingForRow(rData, resolveThreadId, resolveId);
+        if (rRowIdx !== -1) {
           var rHeaders = rData[0];
-          var rThreadCol = getHeaderIndex(rHeaders, "thread_id");
           var rStatusCol = getHeaderIndex(rHeaders, "status");
+          var rTypeCol = getHeaderIndex(rHeaders, "wait_type");
+          var rDateCol = getHeaderIndex(rHeaders, "wait_until_date");
           var rUpdatedCol = getHeaderIndex(rHeaders, "updated_at");
 
-          if (rThreadCol !== -1) {
-            for (var rr = 1; rr < rData.length; rr++) {
-              if (String(rData[rr][rThreadCol]).trim() === resolveThreadId) {
-                if (rStatusCol !== -1) {
-                  rSheet.getRange(rr + 1, rStatusCol + 1).setValue("RESOLVED");
-                }
-                if (rUpdatedCol !== -1) {
-                  rSheet.getRange(rr + 1, rUpdatedCol + 1).setValue(resolvedUpdatedAt);
-                }
-                matchedResolve = true;
-                break;
-              }
-            }
+          if (rStatusCol !== -1) {
+            rSheet.getRange(rRowIdx + 1, rStatusCol + 1).setValue("RESOLVED");
           }
+          if (rTypeCol !== -1 && data.wait_type !== undefined) {
+            var resType = normalizeWaitTypeGas(data.wait_type);
+            if (resType) rSheet.getRange(rRowIdx + 1, rTypeCol + 1).setValue(resType);
+          }
+          if (rDateCol !== -1 && data.wait_until_date !== undefined) {
+            setDateOnlyCell(rSheet, rRowIdx + 1, rDateCol + 1, data.wait_until_date);
+          }
+          if (rUpdatedCol !== -1) {
+            rSheet.getRange(rRowIdx + 1, rUpdatedCol + 1).setValue(resolvedUpdatedAt);
+          }
+          matchedResolve = true;
         }
       }
 
@@ -523,7 +843,7 @@ function doPost(e) {
       }
 
       var labelRemoved = false;
-      if (matchedResolve && resolveThreadId) {
+      if (matchedResolve && isGmailHexThreadId(resolveThreadId)) {
         try {
           var waitLabel = GmailApp.getUserLabelByName("GTD-Wait");
           if (waitLabel) {
@@ -540,7 +860,7 @@ function doPost(e) {
 
       return jsonResponse({
         status: "success",
-        thread_id: resolveThreadId,
+        thread_id: resolveThreadId || resolveId,
         matched_waiting_for: matchedResolve,
         label_removed: labelRemoved
       });

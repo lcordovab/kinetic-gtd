@@ -142,7 +142,31 @@
     "repliedShortBadge": "{{count}} resp.",
     "drawerSubtitleReplied": "{{replied}} respostas para revisar · {{total}} no total",
     "openGmailBtn": "Abrir Gmail",
-    "resolveDoneBtn": "Resolver / Feito"
+    "resolveDoneBtn": "Resolver / Feito",
+    "tabFollowUp": "Follow-Up ({{count}})",
+    "tabWaitingDate": "Espera ({{count}})",
+    "readyShortBadge": "{{count}} prontos",
+    "actionableShortBadge": "{{count}} p/ agir",
+    "readyNowBadge": "Pronto agora",
+    "readyTodayBadge": "Pronto hoje",
+    "readyDaysAgoBadge": "Pronto · há {{days}}d",
+    "daysUntilDateLabel": "Faltam {{days}}d",
+    "upcomingBadge": "Em breve",
+    "noDateBadge": "Sem data",
+    "dateCalmBadge": "{{count}} Agendados",
+    "drawerSubtitleDateEmpty": "Nenhum item aguardando data agora",
+    "drawerSubtitleDateReady": "{{ready}} prontos para agir · {{total}} no total",
+    "drawerSubtitleDateCalm": "{{total}} marcos calmos · aguardando por data",
+    "groupReadyNow": "Prontos Agora (Data Atingida)",
+    "groupUpcomingByDate": "Próximos por Data",
+    "moveToActiveBtn": "Mover para Ativas",
+    "push7dBtn": "+7d",
+    "pickDateBtn": "Escolher data",
+    "pickDateLabel": "Data-alvo de espera",
+    "emptyDateTitle": "Nada aguardando por data",
+    "emptyDateBody": "Guarde aqui itens com data futura para descansar em paz, sem relógio de 72h, até o dia chegar.",
+    "dateUpdatedToast": "Data de espera atualizada para {{date}}",
+    "movedToActiveToast": "Voltou para Ativas — fixada em Executar"
   },
   "search": {
     "openAria": "Abrir busca global",
@@ -186,7 +210,12 @@
       "COMPLETED": "Concluído",
       "AUTOPILOT": "Piloto aut.",
       "GRADUATED": "Graduado"
-    }
+    },
+    "statusFollowUp72h": "Follow-Up 72h",
+    "statusWaitingDate": "Espera · {{date}}",
+    "statusWaitingReadyDate": "Pronto · {{date}}",
+    "actionOpenFollowUp": "Aba Follow-Up",
+    "actionOpenWaitingDate": "Aba Espera"
   },
   "completed": {
     "triggerLabel": "Histórico",
@@ -282,7 +311,11 @@
     "plugMins": "Fechar {{mins}}m",
     "openTileAria": "Abrir detalhe de {{title}}",
     "alreadyLoggedRecently": "Já registrado no último minuto",
-    "matrixSimplifiedSubWithAutopilot": "{{count}} simplificados · {{parked}} pausados · {{autopilot}} piloto"
+    "matrixSimplifiedSubWithAutopilot": "{{count}} simplificados · {{parked}} pausados · {{autopilot}} piloto",
+    "followUpStripTitle": "Follow-Up Necessário (72h)",
+    "followUpStripSub": "{{count}} conversas abertas prontas para revisar ou lembrar",
+    "waitingDatePillTitle": "Em Espera por Data ({{count}})",
+    "waitingDateNextChip": "{{date}} · faltam {{days}}d"
   },
   "wellnessBreakdown": {
     "prioritizingSub": "{{active}} / {{cap}} projetos ativos · {{window}}",
@@ -316,7 +349,11 @@
     "runningOnAutopilotSection": "No Piloto Automático",
     "autopilotProjectBadge": "Piloto",
     "autopilotRoutineBadge": "Rotina",
-    "simplifiedSubWithAutopilot": "{{count}} simplificados · {{parked}} pausados · {{autopilot}} piloto · {{wins}} conquistas ({{window}})"
+    "simplifiedSubWithAutopilot": "{{count}} simplificados · {{parked}} pausados · {{autopilot}} piloto · {{wins}} conquistas ({{window}})",
+    "followUpLoopsTitle": "Follow-Ups Abertos (72h)",
+    "openFollowUpTabBtn": "Follow-Up ({{count}})",
+    "actBtn": "Agir",
+    "waitingByDateSection": "Em Espera por Data"
   },
   "execute": {
     "title": "Executar Agora",
