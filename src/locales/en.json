@@ -425,7 +425,22 @@
   },
   "autopilot": {
     "title": "Autopilot",
-    "subtitle": "Daily baselines, routines & price watch",
+    "subtitle": "Earned peace — conquered systems, active floors & real alerts",
+    "dueNowTitle": "Due Now",
+    "dueNowSub": "Periodic checks within 7 days — tap once to reset the rhythm",
+    "dueMarkDoneBtn": "Mark Done (+1 Peace Protected)",
+    "dueToday": "Due today",
+    "dueInDays": "In {{days}}d",
+    "dueOverdueDays": "{{days}}d overdue",
+    "dueOnDate": "Next: {{date}}",
+    "dueCompletedToast": "Done — Peace Protected (+1). Sleeping until {{date}}",
+    "dueRetiredToast": "Series complete — Peace Protected (+1) & archived",
+    "conqueredTitle": "Conquered & Running",
+    "conqueredSub": "Graduated projects, automations & dormant rhythms",
+    "conqueredEmpty": "Nothing graduated or automated yet.",
+    "graduatedBadge": "Graduated from Project",
+    "automatedBadge": "Automated",
+    "sleepingToggle": "Scheduled & Sleeping ({{count}})",
     "healthFloorTitle": "Daily Health Floor",
     "healthFloorSub": "Small consistent reps keep energy steady",
     "markDone": "Mark +1",
@@ -434,38 +449,22 @@
     "audioCaptureTitle": "12-Session Audio Capture",
     "audioCaptureProgress": "{{done}} / {{total}} sessions captured",
     "audioCaptureHint": "Tap a dot to log or adjust completed sessions.",
-    "installmentsTitle": "3x Recurring Installments",
-    "installmentsSub": "Schedule once to clear three months of reminders",
-    "installmentLabel": "Installment {{num}} of 3",
-    "installmentPaid": "Scheduled",
-    "installmentPending": "Pending",
-    "installmentLinkHint": "Linked transfer kit available in Execute Now.",
-    "groceriesTitle": "Groceries Mode",
-    "groceriesVouchers": "In-Person Vouchers",
-    "groceriesOnline": "Online Delivery",
-    "groceriesHintVouchers": "Use store vouchers in person when convenient.",
-    "groceriesHintOnline": "Reclaim weekend hours with scheduled home delivery.",
-    "produceTitle": "Fresh Produce Cheat-Sheet",
-    "produceSubtitle": "Quick quality check before adding to the basket",
-    "produceItems": {
-      "tomatoes": "Tomatoes — Firm, fragrant stem, deep even color, no wrinkled skin.",
-      "leafy": "Leafy Greens — Crisp stems, bright vibrant leaves, zero slimy edges.",
-      "avocado": "Avocado — Slight gentle yield at stem end, bright green under the cap.",
-      "broccoli": "Broccoli — Tightly closed dark-green florets, firm snap on stalk.",
-      "citrus": "Citrus — Heavy for its size (more juice), taut glossy peel.",
-      "peppers": "Bell Peppers — Glossy taut walls, heavy weight, crisp green stem."
-    },
-    "domesticTitle": "Domestic & Life Cadence",
-    "priceWatchTitle": "Deal-Triggered Price Watch",
-    "priceWatchSub": "Zero urgency—wait patiently for target triggers",
-    "priceEmpty": "No price watch items yet.",
+    "floorsTitle": "Active Floor Routines",
+    "watchersTitle": "Active Watchers",
+    "watchersSub": "Real external alerts only — zero manual checking",
+    "watchersEmpty": "No active external watchers yet.",
+    "openWatcherLink": "Open alert",
+    "pendingSetupPill": "Pending Setup ({{count}})",
     "status": {
+      "ACTIVE_WATCHER": "Active Watcher",
       "WATCHING": "Watching",
+      "SETUP_NEEDED": "Setup Needed",
       "WAITING_SIZE": "Waiting Size",
       "TRIGGERED": "Triggered",
       "ACQUIRED": "Acquired",
       "PENDING": "Pending",
-      "DONE": "Done"
+      "DONE": "Done",
+      "ARCHIVED": "Archived"
     },
     "cat": {
       "health": "Health Floor",
@@ -482,49 +481,10 @@
       "weekly": "Weekly",
       "biweekly": "Bi-Weekly",
       "monthly": "Monthly",
+      "quarterly": "Quarterly",
       "semiannual": "Semi-Annual",
       "capture": "1-Month Capture",
       "deadline": "By Date"
-    },
-    "itemTitles": {
-      "dailyMobility": "Daily Mobility Routine (10m x 3)",
-      "dailyMobilityDetails": "Morning, midday, and evening gentle mobility sessions",
-      "supplements": "Daily Supplements (Morning & Night)",
-      "supplementsDetails": "Morning and evening baseline doses",
-      "eveningCheck": "Evening Care Reminder (21:00)",
-      "eveningCheckDetails": "Gentle nightly shared reminder",
-      "audioLibrary": "Trim 12 x 20m Guided Audios",
-      "audioLibraryDetails": "Convert long sessions into a reusable 20m library",
-      "groceriesMode": "Groceries Mode",
-      "groceriesModeDetails": "Switch between voucher runs and home delivery",
-      "sharedCleanCook": "Shared Deep Clean & Cooking Practice",
-      "sharedCleanCookDetails": "Weekend reset before guests; simple meal prep",
-      "utilityReview": "Semi-Annual Utility & Plan Review",
-      "utilityReviewDetails": "Scheduled review check twice a year",
-      "tripBooking": "Book Upcoming Trip Transport",
-      "tripBookingDetails": "Lock refundable booking ahead of season"
-    },
-    "demoPrice": {
-      "demo_pw_1": {
-        "item": "Smart Bathroom Ambience Bulbs",
-        "cond": "Seasonal discount",
-        "notes": "Opportunistic only; zero urgency"
-      },
-      "demo_pw_2": {
-        "item": "Smart Thermostat Starter Kit",
-        "cond": "Target price drop",
-        "notes": "Wait calmly for bundle promotion"
-      },
-      "demo_pw_3": {
-        "item": "Workstation Upgrade (32GB+ RAM)",
-        "cond": "Only when workflow hits RAM wall",
-        "notes": "Current machine handles daily work fine"
-      },
-      "demo_pw_4": {
-        "item": "Commemorative Jewelry Gift",
-        "cond": "After sizing confirmation",
-        "notes": "Milestone gift idea"
-      }
     },
     "careLoggedToast": "Daily care complete — Peace Protected (+1)"
   },

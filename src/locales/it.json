@@ -425,7 +425,22 @@
   },
   "autopilot": {
     "title": "Pilota Automatico",
-    "subtitle": "Routine quotidiane, casa & monitor prezzi",
+    "subtitle": "Pace guadagnata — sistemi attivi, basi quotidiane e avvisi reali",
+    "dueNowTitle": "In Scadenza Ora",
+    "dueNowSub": "Controlli periodici entro 7 giorni — un tocco per riavviare il ritmo",
+    "dueMarkDoneBtn": "Segna Fatto (+1 Pace Protetta)",
+    "dueToday": "Scade oggi",
+    "dueInDays": "Tra {{days}}g",
+    "dueOverdueDays": "Scaduto da {{days}}g",
+    "dueOnDate": "Prossimo: {{date}}",
+    "dueCompletedToast": "Fatto — Pace Protetta (+1). Riposa fino al {{date}}",
+    "dueRetiredToast": "Serie completata — Pace Protetta (+1) e archiviata",
+    "conqueredTitle": "Conquistato e Attivo",
+    "conqueredSub": "Progetti completati, automazioni e ritmi dormienti",
+    "conqueredEmpty": "Nessun elemento automatizzato o completato al momento.",
+    "graduatedBadge": "Promosso da Progetto",
+    "automatedBadge": "Automatizzato",
+    "sleepingToggle": "Programmato e a Riposo ({{count}})",
     "healthFloorTitle": "Base Salute Quotidiana",
     "healthFloorSub": "Piccole ripetizioni costanti sostengono l'energia",
     "markDone": "Segna +1",
@@ -434,38 +449,22 @@
     "audioCaptureTitle": "Cattura 12 Sessioni Audio",
     "audioCaptureProgress": "{{done}} / {{total}} sessioni registrate",
     "audioCaptureHint": "Tocca un pallino per segnare o aggiornare le sessioni.",
-    "installmentsTitle": "3 Rate Ricorrenti",
-    "installmentsSub": "Programma una volta per togliere 3 mesi di promemoria",
-    "installmentLabel": "Rata {{num}} di 3",
-    "installmentPaid": "Programmata",
-    "installmentPending": "Da fare",
-    "installmentLinkHint": "Kit bonifico collegato disponibile in Esegui Ora.",
-    "groceriesTitle": "Modalità Spesa",
-    "groceriesVouchers": "Buoni in Negozio",
-    "groceriesOnline": "Consegna Online",
-    "groceriesHintVouchers": "Usa i buoni di persona quando conviene.",
-    "groceriesHintOnline": "Recupera ore del weekend con la consegna a domicilio.",
-    "produceTitle": "Guida Scelta Verdure Fresche",
-    "produceSubtitle": "Controllo qualità rapido prima di mettere nel carrello",
-    "produceItems": {
-      "tomatoes": "Pomodori — Sodi, picciolo profumato, colore uniforme, buccia tesa.",
-      "leafy": "Verdure a foglia — Gambi croccanti, foglie vive, zero bordi molli.",
-      "avocado": "Avocado — Leggera cedevolezza vicino al picciolo, verde vivo sotto.",
-      "broccoli": "Broccoli — Cimette ben chiuse verde scuro, gambo sodo.",
-      "citrus": "Agrumi — Pesanti per la taglia (più succo), buccia lucida e tesa.",
-      "peppers": "Peperoni — Pareti lucide e sode, buon peso, gambo verde croccante."
-    },
-    "domesticTitle": "Cadenza Casa & Vita",
-    "priceWatchTitle": "Monitor Prezzi su Offerta",
-    "priceWatchSub": "Zero fretta: attendi con calma la soglia giusta",
-    "priceEmpty": "Nessun articolo monitorato al momento.",
+    "floorsTitle": "Routine Base Attive",
+    "watchersTitle": "Avvisi Attivi",
+    "watchersSub": "Solo avvisi esterni reali — zero controlli manuali",
+    "watchersEmpty": "Nessun avviso esterno attivo al momento.",
+    "openWatcherLink": "Apri avviso",
+    "pendingSetupPill": "In Attesa Config. ({{count}})",
     "status": {
+      "ACTIVE_WATCHER": "Avviso Attivo",
       "WATCHING": "In Osservazione",
+      "SETUP_NEEDED": "Da Configurare",
       "WAITING_SIZE": "In Attesa Taglia",
       "TRIGGERED": "Soglia Raggiunta",
       "ACQUIRED": "Acquistato",
       "PENDING": "In Sospeso",
-      "DONE": "Fatto"
+      "DONE": "Fatto",
+      "ARCHIVED": "Archiviato"
     },
     "cat": {
       "health": "Base Salute",
@@ -482,49 +481,10 @@
       "weekly": "Settimanale",
       "biweekly": "Ogni 2 sett.",
       "monthly": "Mensile",
+      "quarterly": "Trimestrale",
       "semiannual": "Semestrale",
       "capture": "Cattura 1 mese",
       "deadline": "Entro data"
-    },
-    "itemTitles": {
-      "dailyMobility": "Routine Mobilità Quotidiana (10m x 3)",
-      "dailyMobilityDetails": "Sessioni dolci mattino, metà giornata e sera",
-      "supplements": "Integratori Quotidiani (Mattina & Sera)",
-      "supplementsDetails": "Dosi base mattino e sera",
-      "eveningCheck": "Promemoria Cura Serale (21:00)",
-      "eveningCheckDetails": "Dolce promemoria condiviso serale",
-      "audioLibrary": "Ritaglia 12 Audio Guidati da 20m",
-      "audioLibraryDetails": "Trasforma le sessioni lunghe in una libreria da 20m",
-      "groceriesMode": "Modalità Spesa",
-      "groceriesModeDetails": "Alterna tra buoni in negozio e consegna online",
-      "sharedCleanCook": "Pulizie Condivise & Pratica Cucina",
-      "sharedCleanCookDetails": "Reset del weekend prima degli ospiti; meal prep semplice",
-      "utilityReview": "Revisione Semestrale Utenze & Piani",
-      "utilityReviewDetails": "Controllo programmato due volte all'anno",
-      "tripBooking": "Prenota Trasporto Prossimo Viaggio",
-      "tripBookingDetails": "Blocca prenotazione rimborsabile in anticipo"
-    },
-    "demoPrice": {
-      "demo_pw_1": {
-        "item": "Lampadine Smart Ambiente Bagno",
-        "cond": "Sconto stagionale",
-        "notes": "Solo opportunistica; zero urgenza"
-      },
-      "demo_pw_2": {
-        "item": "Kit Termostato Smart",
-        "cond": "Calo prezzo target",
-        "notes": "Attendi con calma offerta bundle"
-      },
-      "demo_pw_3": {
-        "item": "Upgrade Workstation (32GB+ RAM)",
-        "cond": "Solo se la RAM diventa un limite",
-        "notes": "Il dispositivo attuale regge bene"
-      },
-      "demo_pw_4": {
-        "item": "Regalo Gioiello Ricorrenza",
-        "cond": "Dopo conferma misura",
-        "notes": "Idea regalo per traguardo"
-      }
     },
     "careLoggedToast": "Cura quotidiana completata — Pace Protetta (+1)"
   },

@@ -1,81 +1,80 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
+  BellRing,
   Check,
   ChevronDown,
   ChevronUp,
+  ExternalLink,
   Headphones,
   HeartPulse,
-  Leaf,
+  Moon,
   RotateCcw,
-  ShoppingBag,
+  ShieldCheck,
   Tag,
-  Truck,
-  CalendarClock,
 } from 'lucide-react';
-import type { AutopilotItem, KineticSnapshot, LocalPrefs, PriceWatchItem } from '../types/gtd';
+import type { AutopilotItem, KineticSnapshot, Lang, PriceWatchItem } from '../types/gtd';
 import { useI18n } from '../lib/i18n';
 import {
   getAutopilotNotes,
   getAutopilotTitle,
+  getDaysUntilDue,
   getPriceWatchItemName,
   getPriceWatchNotes,
+  getProjectNextAction,
+  getProjectOutcome,
+  getProjectTitle,
+  isAutopilotProjectStatus,
+  isDailyCareAutopilotItem,
+  normalizeIsoDateOnly,
+  parseAutopilotCounter,
+  partitionAutopilotItems,
+  partitionPriceWatchItems,
 } from '../lib/sheetsApi';
 
 interface AutopilotViewProps {
   snapshot: KineticSnapshot;
-  prefs: LocalPrefs;
-  onUpdatePrefs: (patch: Partial<LocalPrefs>) => void;
+  nowMs: number;
   onUpdateAutopilot: (item: AutopilotItem, nextStatus: string) => void;
+  onCompleteDueAutopilot: (item: AutopilotItem) => void;
 }
 
-const DEMO_TITLE_KEY_MAP: Record<string, { title: string; details: string }> = {
-  demo_ap_mobility: {
-    title: 'autopilot.itemTitles.dailyMobility',
-    details: 'autopilot.itemTitles.dailyMobilityDetails',
-  },
-  demo_ap_supp: {
-    title: 'autopilot.itemTitles.supplements',
-    details: 'autopilot.itemTitles.supplementsDetails',
-  },
-  demo_ap_care: {
-    title: 'autopilot.itemTitles.eveningCheck',
-    details: 'autopilot.itemTitles.eveningCheckDetails',
-  },
-  demo_ap_audio: {
-    title: 'autopilot.itemTitles.audioLibrary',
-    details: 'autopilot.itemTitles.audioLibraryDetails',
-  },
-  demo_ap_groceries: {
-    title: 'autopilot.itemTitles.groceriesMode',
-    details: 'autopilot.itemTitles.groceriesModeDetails',
-  },
-  demo_ap_clean: {
-    title: 'autopilot.itemTitles.sharedCleanCook',
-    details: 'autopilot.itemTitles.sharedCleanCookDetails',
-  },
-  demo_ap_bills: {
-    title: 'autopilot.itemTitles.utilityReview',
-    details: 'autopilot.itemTitles.utilityReviewDetails',
-  },
-  demo_ap_trip: {
-    title: 'autopilot.itemTitles.tripBooking',
-    details: 'autopilot.itemTitles.tripBookingDetails',
-  },
+const DATE_LOCALE_MAP: Record<Lang, string> = {
+  EN: 'en-US',
+  IT: 'it-IT',
+  ES: 'es-ES',
+  PT: 'pt-BR',
 };
 
 function parseCounter(val: string): number {
-  const match = String(val).match(/\d+/);
-  return match ? Number(match[0]) : 0;
+  return parseAutopilotCounter(val) ?? 0;
+}
+
+function formatDueDate(dateStr: string | undefined, lang: Lang): string {
+  const normalized = normalizeIsoDateOnly(dateStr);
+  if (!normalized) return '';
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(normalized);
+  if (!m) return normalized;
+  const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0, 0);
+  try {
+    return new Intl.DateTimeFormat(DATE_LOCALE_MAP[lang], {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    }).format(dt);
+  } catch {
+    return normalized;
+  }
 }
 
 export const AutopilotView: React.FC<AutopilotViewProps> = ({
   snapshot,
-  prefs,
-  onUpdatePrefs,
+  nowMs,
   onUpdateAutopilot,
+  onCompleteDueAutopilot,
 }) => {
   const { lang, t } = useI18n();
-  const [produceOpen, setProduceOpen] = useState(false);
+  const [sleepingOpen, setSleepingOpen] = useState(false);
+  const [pendingOpen, setPendingOpen] = useState(false);
 
   const labelCategory = (cat: string) => {
     const s = cat.toLowerCase();
@@ -94,6 +93,7 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
     if (s.includes('daily')) return t('autopilot.freq.daily');
     if (s.includes('bi-week') || s.includes('biweek')) return t('autopilot.freq.biweekly');
     if (s.includes('week')) return t('autopilot.freq.weekly');
+    if (s.includes('quarter') || s.includes('90')) return t('autopilot.freq.quarterly');
     if (s.includes('month') && s.includes('capture')) return t('autopilot.freq.capture');
     if (s.includes('month')) return t('autopilot.freq.monthly');
     if (s.includes('semi')) return t('autopilot.freq.semiannual');
@@ -101,76 +101,120 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
     return freq;
   };
 
-  const itemTitle = (item: AutopilotItem) => {
-    const hasLocalized = Boolean(
-      item.title_en || item.title_it || item.title_es || item.title_pt,
-    );
-    if (hasLocalized) return getAutopilotTitle(item, lang);
-    const mapped = DEMO_TITLE_KEY_MAP[item.id];
-    return mapped ? t(mapped.title) : getAutopilotTitle(item, lang);
+  const formatDueBadge = (item: AutopilotItem) => {
+    const days = getDaysUntilDue(item.next_due_date, nowMs);
+    if (days === null) return null;
+    if (days < 0) return t('autopilot.dueOverdueDays', { days: Math.abs(days) });
+    if (days === 0) return t('autopilot.dueToday');
+    return t('autopilot.dueInDays', { days });
   };
 
-  const itemDetails = (item: AutopilotItem) => {
-    const hasLocalized = Boolean(
-      item.notes_en || item.notes_it || item.notes_es || item.notes_pt,
-    );
-    if (hasLocalized) return getAutopilotNotes(item, lang);
-    const mapped = DEMO_TITLE_KEY_MAP[item.id];
-    return mapped ? t(mapped.details) : getAutopilotNotes(item, lang);
-  };
-
-  const priceItemTitle = (pw: PriceWatchItem) => {
-    const hasLocalized = Boolean(pw.item_en || pw.item_it || pw.item_es || pw.item_pt);
-    if (hasLocalized) return getPriceWatchItemName(pw, lang);
-    return pw.id.startsWith('demo_pw_')
-      ? t(`autopilot.demoPrice.${pw.id}.item`)
-      : getPriceWatchItemName(pw, lang);
-  };
-
-  const priceItemNotes = (pw: PriceWatchItem) => {
-    const hasLocalized = Boolean(pw.notes_en || pw.notes_it || pw.notes_es || pw.notes_pt);
-    if (hasLocalized) return getPriceWatchNotes(pw, lang);
-    return pw.id.startsWith('demo_pw_')
-      ? t(`autopilot.demoPrice.${pw.id}.notes`)
-      : getPriceWatchNotes(pw, lang);
-  };
-
-  const healthItems = snapshot.autopilot.filter((a) => {
-    const c = a.category.toLowerCase();
-    return c.includes('health') || c.includes('care');
-  });
-
-  const audioItem = snapshot.autopilot.find((a) => parseCounter(a.target_value) === 12);
-  const groceriesItem = snapshot.autopilot.find(
-    (a) =>
-      a.id.toLowerCase().includes('groc') ||
-      a.status_value.includes('VOUCHERS') ||
-      a.status_value.includes('DELIVERY'),
-  );
-  const otherItems = snapshot.autopilot.filter(
-    (a) => !healthItems.includes(a) && a !== audioItem && a !== groceriesItem,
+  const graduatedProjects = useMemo(
+    () => snapshot.projects.filter((p) => isAutopilotProjectStatus(p.status)),
+    [snapshot.projects],
   );
 
+  const { dueNow, standingConquered, sleeping, floors } = useMemo(
+    () => partitionAutopilotItems(snapshot.autopilot, nowMs),
+    [snapshot.autopilot, nowMs],
+  );
+
+  const healthItems = useMemo(
+    () => floors.filter((a) => isDailyCareAutopilotItem(a)),
+    [floors],
+  );
+  const audioItem = useMemo(
+    () => floors.find((a) => !healthItems.includes(a) && parseCounter(a.target_value) === 12),
+    [floors, healthItems],
+  );
+  const otherFloorItems = useMemo(
+    () => floors.filter((a) => !healthItems.includes(a) && a !== audioItem),
+    [floors, healthItems, audioItem],
+  );
   const audioCount = audioItem ? Math.min(12, parseCounter(audioItem.status_value)) : 0;
-  const isOnline = groceriesItem?.status_value.includes('ONLINE') ?? false;
 
-  const produceKeys = ['tomatoes', 'leafy', 'avocado', 'broccoli', 'citrus', 'peppers'];
+  const { activeWatchers, pendingSetup } = useMemo(
+    () => partitionPriceWatchItems(snapshot.priceWatch),
+    [snapshot.priceWatch],
+  );
+
+  const conqueredCount =
+    graduatedProjects.length + standingConquered.length + sleeping.length;
 
   const statusBadge = (status: string) => {
     const key = status.toUpperCase();
     const cls =
       key === 'TRIGGERED' || key === 'DONE'
         ? 'bg-sage-bg border-sage-border text-sage-text'
-        : key === 'WAITING_SIZE' || key === 'PENDING'
+        : key === 'WAITING_SIZE' || key === 'SETUP_NEEDED' || key === 'PENDING'
           ? 'bg-amberwarm-bg border-amberwarm-border text-amberwarm-text'
           : key === 'ACQUIRED'
             ? 'bg-indigosoft-bg border-indigosoft-border text-indigosoft-text'
-            : 'bg-tealsoft-bg border-tealsoft-border text-tealsoft-text';
-    const known = ['WATCHING', 'WAITING_SIZE', 'TRIGGERED', 'ACQUIRED', 'PENDING', 'DONE'];
+            : key === 'ARCHIVED'
+              ? 'bg-canvas border-hairline text-ink-soft'
+              : 'bg-tealsoft-bg border-tealsoft-border text-tealsoft-text';
+    const known = [
+      'ACTIVE_WATCHER',
+      'WATCHING',
+      'SETUP_NEEDED',
+      'WAITING_SIZE',
+      'TRIGGERED',
+      'ACQUIRED',
+      'PENDING',
+      'DONE',
+      'ARCHIVED',
+    ];
     return (
       <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold shrink-0 ${cls}`}>
         {known.includes(key) ? t(`autopilot.status.${key}`) : status}
       </span>
+    );
+  };
+
+  const renderWatcherCard = (pw: PriceWatchItem, isActive: boolean) => {
+    const titleText = getPriceWatchItemName(pw, lang);
+    const notesText = getPriceWatchNotes(pw, lang);
+    const hasTool = Boolean(pw.watcher_tool?.trim());
+
+    return (
+      <article
+        key={pw.id}
+        className="rounded-2xl bg-canvas border border-hairline p-3 space-y-1.5"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="text-xs font-bold text-ink leading-snug min-w-0 break-words">
+            {titleText}
+          </div>
+          {isActive && hasTool ? (
+            <span className="px-2 py-0.5 rounded-full border bg-tealsoft-bg border-tealsoft-border text-tealsoft-text text-[10px] font-bold shrink-0">
+              {pw.watcher_tool}
+            </span>
+          ) : (
+            statusBadge(pw.status)
+          )}
+        </div>
+        {pw.target_condition && (
+          <div className="text-[11px] font-semibold text-accent break-words">
+            {pw.target_condition}
+          </div>
+        )}
+        {notesText && (
+          <div className="text-[11px] text-ink-muted leading-snug break-words">{notesText}</div>
+        )}
+        {isActive && pw.watcher_url && (
+          <div className="pt-1">
+            <a
+              href={pw.watcher_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[40px] px-3 rounded-xl bg-surface border border-hairline hover:border-accent/40 text-accent text-[11px] font-bold items-center gap-1.5 transition-colors"
+            >
+              <span>{t('autopilot.openWatcherLink')}</span>
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+            </a>
+          </div>
+        )}
+      </article>
     );
   };
 
@@ -181,12 +225,240 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
         <p className="text-xs text-ink-muted">{t('autopilot.subtitle')}</p>
       </div>
 
-      {/* Daily Health Floor */}
+      {/* Due Now — Auto-Activated Periodic Checks */}
+      {dueNow.length > 0 && (
+        <section className="rounded-3xl bg-amberwarm-bg/60 border border-amberwarm-border shadow-sm p-4 space-y-3">
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-extrabold text-amberwarm-text min-w-0">
+                <BellRing className="w-4 h-4 shrink-0" />
+                <span className="truncate">{t('autopilot.dueNowTitle')}</span>
+              </div>
+              <span className="px-2 py-0.5 rounded-full bg-surface border border-amberwarm-border text-amberwarm-text text-[10px] font-bold tabular-nums shrink-0">
+                {dueNow.length}
+              </span>
+            </div>
+            <p className="text-[11px] text-amberwarm-text/90 mt-0.5">
+              {t('autopilot.dueNowSub')}
+            </p>
+          </div>
+
+          <div className="space-y-2.5">
+            {dueNow.map((item) => {
+              const target = Math.max(1, parseCounter(item.target_value));
+              const current = Math.min(target, parseCounter(item.status_value));
+              const dueLabel = formatDueBadge(item);
+              const details = getAutopilotNotes(item, lang);
+              return (
+                <article
+                  key={item.id}
+                  className="rounded-2xl bg-surface border border-amberwarm-border p-3 space-y-2.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {item.proof_badge && (
+                          <span className="px-2 py-0.5 rounded-full bg-sage-bg border border-sage-border text-sage-text text-[10px] font-bold">
+                            {item.proof_badge}
+                          </span>
+                        )}
+                        {dueLabel && (
+                          <span className="px-2 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-[10px] font-bold tabular-nums">
+                            {dueLabel}
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="text-xs font-extrabold text-ink leading-snug break-words">
+                        {getAutopilotTitle(item, lang)}
+                      </h3>
+                      {details && (
+                        <p className="text-[11px] text-ink-muted leading-snug break-words">
+                          {details}
+                        </p>
+                      )}
+                    </div>
+                    {target > 1 && (
+                      <span className="px-2 py-0.5 rounded-full bg-canvas border border-hairline text-[11px] font-extrabold text-ink tabular-nums shrink-0">
+                        {current}/{target}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onCompleteDueAutopilot(item)}
+                    className="w-full min-h-[44px] px-3 rounded-xl bg-accent hover:bg-accent-hover text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <Check className="w-4 h-4 shrink-0" />
+                    <span>{t('autopilot.dueMarkDoneBtn')}</span>
+                  </button>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Layer 1 — Conquered & Running */}
+      <section className="rounded-3xl bg-surface border border-hairline shadow-sm p-4 space-y-3">
+        <div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-extrabold text-ink min-w-0">
+              <ShieldCheck className="w-4 h-4 text-sage-text shrink-0" />
+              <span className="truncate">{t('autopilot.conqueredTitle')}</span>
+            </div>
+            <span className="px-2 py-0.5 rounded-full bg-sage-bg border border-sage-border text-sage-text text-[10px] font-bold tabular-nums shrink-0">
+              {conqueredCount}
+            </span>
+          </div>
+          <p className="text-[11px] text-ink-muted mt-0.5">{t('autopilot.conqueredSub')}</p>
+        </div>
+
+        {graduatedProjects.length === 0 &&
+        standingConquered.length === 0 &&
+        sleeping.length === 0 &&
+        dueNow.length === 0 ? (
+          <p className="text-xs text-ink-soft">{t('autopilot.conqueredEmpty')}</p>
+        ) : (
+          <div className="space-y-2">
+            {graduatedProjects.map((proj) => {
+              const sub =
+                getProjectOutcome(proj, lang) ||
+                getProjectNextAction(proj, lang) ||
+                proj.scratchpad_notes;
+              return (
+                <article
+                  key={`grad-${proj.code}`}
+                  className="rounded-2xl bg-sage-bg/50 border border-sage-border p-3 space-y-1"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="px-2 py-0.5 rounded-full bg-surface border border-sage-border text-sage-text text-[10px] font-bold">
+                      {t('autopilot.graduatedBadge')}
+                    </span>
+                    <span className="text-[10px] font-bold uppercase text-sage-text/90">
+                      {[proj.domain, proj.code].filter(Boolean).join(' · ')}
+                    </span>
+                  </div>
+                  <div className="text-xs font-bold text-ink leading-snug break-words">
+                    {getProjectTitle(proj, lang)}
+                  </div>
+                  {sub && (
+                    <div className="text-[11px] text-ink-muted leading-snug break-words">
+                      {sub}
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+
+            {standingConquered.map((item) => {
+              const details = getAutopilotNotes(item, lang);
+              const badge = item.proof_badge || t('autopilot.automatedBadge');
+              return (
+                <article
+                  key={item.id}
+                  className="rounded-2xl bg-sage-bg/35 border border-sage-border/80 p-3 space-y-1"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="px-2 py-0.5 rounded-full bg-surface border border-sage-border text-sage-text text-[10px] font-bold">
+                      {badge}
+                    </span>
+                    {(item.category || item.frequency) && (
+                      <span className="text-[10px] font-bold uppercase text-ink-soft">
+                        {[
+                          item.category ? labelCategory(item.category) : '',
+                          item.frequency ? labelFreq(item.frequency) : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-xs font-bold text-ink leading-snug break-words">
+                    {getAutopilotTitle(item, lang)}
+                  </div>
+                  {details && (
+                    <div className="text-[11px] text-ink-muted leading-snug break-words">
+                      {details}
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+
+            {sleeping.length > 0 && (
+              <div className="rounded-2xl bg-canvas border border-hairline overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setSleepingOpen((o) => !o)}
+                  aria-expanded={sleepingOpen}
+                  className="w-full min-h-[44px] px-3 py-2 flex items-center justify-between gap-2 text-left"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Moon className="w-3.5 h-3.5 text-ink-soft shrink-0" />
+                    <span className="text-xs font-bold text-ink-muted truncate">
+                      {t('autopilot.sleepingToggle', { count: sleeping.length })}
+                    </span>
+                  </div>
+                  {sleepingOpen ? (
+                    <ChevronUp className="w-4 h-4 text-ink-soft shrink-0" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-ink-soft shrink-0" />
+                  )}
+                </button>
+                {sleepingOpen && (
+                  <div className="px-3 pb-3 pt-1.5 border-t border-hairline space-y-2">
+                    {sleeping.map((item) => {
+                      const target = Math.max(1, parseCounter(item.target_value));
+                      const current = Math.min(target, parseCounter(item.status_value));
+                      const formattedDate = formatDueDate(item.next_due_date, lang);
+                      const days = getDaysUntilDue(item.next_due_date, nowMs);
+                      return (
+                        <div
+                          key={item.id}
+                          className="rounded-xl bg-surface border border-hairline px-3 py-2 flex items-start justify-between gap-2"
+                        >
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div className="text-xs font-bold text-ink leading-snug break-words">
+                              {getAutopilotTitle(item, lang)}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-ink-muted tabular-nums">
+                              {formattedDate && (
+                                <span>{t('autopilot.dueOnDate', { date: formattedDate })}</span>
+                              )}
+                              {days !== null && (
+                                <span className="text-ink-soft">
+                                  · {t('autopilot.dueInDays', { days })}
+                                </span>
+                              )}
+                            </div>
+                            {item.proof_badge && (
+                              <span className="inline-block mt-0.5 px-2 py-0.5 rounded-full bg-sage-bg/70 border border-sage-border text-sage-text text-[10px] font-semibold">
+                                {item.proof_badge}
+                              </span>
+                            )}
+                          </div>
+                          {target > 1 && (
+                            <span className="px-2 py-0.5 rounded-full bg-canvas border border-hairline text-[10px] font-bold text-ink-muted tabular-nums shrink-0">
+                              {current}/{target}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* Layer 2 — Active Daily & Weekly Floors */}
       {healthItems.length > 0 && (
         <section className="rounded-3xl bg-surface border border-hairline shadow-sm p-4 space-y-3">
           <div>
             <div className="flex items-center gap-2 text-xs font-extrabold text-ink">
-              <HeartPulse className="w-4 h-4 text-sage-text" />
+              <HeartPulse className="w-4 h-4 text-sage-text shrink-0" />
               <span>{t('autopilot.healthFloorTitle')}</span>
             </div>
             <p className="text-[11px] text-ink-muted mt-0.5">{t('autopilot.healthFloorSub')}</p>
@@ -196,6 +468,7 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
               const target = Math.max(1, parseCounter(item.target_value));
               const current = Math.min(target, parseCounter(item.status_value));
               const done = current >= target;
+              const details = getAutopilotNotes(item, lang);
               return (
                 <div
                   key={item.id}
@@ -208,8 +481,12 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
                       <div className="text-[10px] font-bold uppercase text-ink-soft">
                         {labelCategory(item.category)} · {labelFreq(item.frequency)}
                       </div>
-                      <div className="text-xs font-bold text-ink">{itemTitle(item)}</div>
-                      <div className="text-[11px] text-ink-muted">{itemDetails(item)}</div>
+                      <div className="text-xs font-bold text-ink break-words">
+                        {getAutopilotTitle(item, lang)}
+                      </div>
+                      {details && (
+                        <div className="text-[11px] text-ink-muted break-words">{details}</div>
+                      )}
                     </div>
                     <span className="px-2 py-0.5 rounded-full bg-surface border border-hairline text-xs font-extrabold text-ink tabular-nums shrink-0">
                       {current}/{target}
@@ -252,7 +529,9 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
                 <Headphones className="w-4 h-4 text-accent shrink-0" />
                 <span>{t('autopilot.audioCaptureTitle')}</span>
               </div>
-              <p className="text-[11px] text-ink-muted mt-0.5">{itemTitle(audioItem)}</p>
+              <p className="text-[11px] text-ink-muted mt-0.5 break-words">
+                {getAutopilotTitle(audioItem, lang)}
+              </p>
             </div>
             <span className="text-xs font-extrabold text-tealsoft-text tabular-nums shrink-0">
               {audioCount}/12
@@ -288,127 +567,15 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
         </section>
       )}
 
-      {/* 3x Recurring Installments Tracker */}
-      <section className="rounded-3xl bg-surface border border-hairline shadow-sm p-4 space-y-3">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-extrabold text-ink">
-            <CalendarClock className="w-4 h-4 text-accent" />
-            <span>{t('autopilot.installmentsTitle')}</span>
-          </div>
-          <p className="text-[11px] text-ink-muted mt-0.5">{t('autopilot.installmentsSub')}</p>
-        </div>
-        <div className="grid grid-cols-3 gap-2">
-          {[0, 1, 2].map((idx) => {
-            const paid = prefs.installmentsPaid[idx];
-            return (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => {
-                  const next = [...prefs.installmentsPaid] as [boolean, boolean, boolean];
-                  next[idx] = !next[idx];
-                  onUpdatePrefs({ installmentsPaid: next });
-                }}
-                className={`min-h-[60px] rounded-2xl border p-2 flex flex-col items-center justify-center gap-1 transition-colors ${
-                  paid
-                    ? 'bg-sage-bg border-sage-border text-sage-text'
-                    : 'bg-canvas border-hairline text-ink-muted'
-                }`}
-              >
-                <span className="text-[10px] font-bold">
-                  {t('autopilot.installmentLabel', { num: idx + 1 })}
-                </span>
-                <span className="text-[10px] font-extrabold">
-                  {paid ? t('autopilot.installmentPaid') : t('autopilot.installmentPending')}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        <p className="text-[11px] text-ink-soft">{t('autopilot.installmentLinkHint')}</p>
-      </section>
-
-      {/* Groceries Logistics Toggle */}
-      {groceriesItem && (
-        <section className="rounded-3xl bg-surface border border-hairline shadow-sm p-4 space-y-3">
-          <div className="flex items-center gap-2 text-xs font-extrabold text-ink">
-            <ShoppingBag className="w-4 h-4 text-accent" />
-            <span>{t('autopilot.groceriesTitle')}</span>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => onUpdateAutopilot(groceriesItem, 'IN_PERSON_VOUCHERS')}
-              className={`min-h-[48px] px-2 py-1.5 rounded-2xl border text-[11px] leading-tight font-bold flex items-center justify-center gap-1.5 text-center ${
-                !isOnline
-                  ? 'bg-tealsoft-bg border-tealsoft-border text-tealsoft-text'
-                  : 'bg-canvas border-hairline text-ink-muted'
-              }`}
-            >
-              <ShoppingBag className="w-4 h-4 shrink-0" />
-              <span>{t('autopilot.groceriesVouchers')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onUpdateAutopilot(groceriesItem, 'ONLINE_DELIVERY')}
-              className={`min-h-[48px] px-2 py-1.5 rounded-2xl border text-[11px] leading-tight font-bold flex items-center justify-center gap-1.5 text-center ${
-                isOnline
-                  ? 'bg-sage-bg border-sage-border text-sage-text'
-                  : 'bg-canvas border-hairline text-ink-muted'
-              }`}
-            >
-              <Truck className="w-4 h-4 shrink-0" />
-              <span>{t('autopilot.groceriesOnline')}</span>
-            </button>
-          </div>
-          <p className="text-[11px] text-ink-muted">
-            {isOnline ? t('autopilot.groceriesHintOnline') : t('autopilot.groceriesHintVouchers')}
-          </p>
-        </section>
-      )}
-
-      {/* Fresh Produce Selection Cheat-Sheet */}
-      <section className="rounded-3xl bg-surface border border-hairline shadow-sm overflow-hidden">
-        <button
-          type="button"
-          onClick={() => setProduceOpen((o) => !o)}
-          className="w-full min-h-[52px] px-4 py-3 flex items-center justify-between gap-2 text-left"
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <Leaf className="w-4 h-4 text-sage-text shrink-0" />
-            <div className="min-w-0">
-              <div className="text-xs font-extrabold text-ink">
-                {t('autopilot.produceTitle')}
-              </div>
-              <div className="text-[11px] text-ink-muted leading-snug">
-                {t('autopilot.produceSubtitle')}
-              </div>
-            </div>
-          </div>
-          {produceOpen ? <ChevronUp className="w-4 h-4 shrink-0" /> : <ChevronDown className="w-4 h-4 shrink-0" />}
-        </button>
-        {produceOpen && (
-          <div className="px-4 pb-4 pt-2 border-t border-hairline space-y-2">
-            {produceKeys.map((pk) => (
-              <div
-                key={pk}
-                className="rounded-2xl bg-sage-bg/50 border border-sage-border px-3 py-2 text-xs text-sage-text leading-snug"
-              >
-                {t(`autopilot.produceItems.${pk}`)}
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* Domestic & Life Cadence */}
-      {otherItems.length > 0 && (
+      {/* Other Active Floor Routines */}
+      {otherFloorItems.length > 0 && (
         <section className="rounded-3xl bg-surface border border-hairline shadow-sm p-4 space-y-2.5">
-          <h2 className="text-xs font-extrabold text-ink">{t('autopilot.domesticTitle')}</h2>
-          {otherItems.map((item) => {
+          <h2 className="text-xs font-extrabold text-ink">{t('autopilot.floorsTitle')}</h2>
+          {otherFloorItems.map((item) => {
             const target = Math.max(1, parseCounter(item.target_value));
             const current = Math.min(target, parseCounter(item.status_value));
             const done = current >= target;
+            const details = getAutopilotNotes(item, lang);
             return (
               <div
                 key={item.id}
@@ -418,8 +585,14 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
                   <div className="text-[10px] font-bold uppercase text-ink-soft">
                     {labelCategory(item.category)} · {labelFreq(item.frequency)}
                   </div>
-                  <div className="text-xs font-bold text-ink leading-snug">{itemTitle(item)}</div>
-                  <div className="text-[11px] text-ink-muted leading-snug">{itemDetails(item)}</div>
+                  <div className="text-xs font-bold text-ink leading-snug break-words">
+                    {getAutopilotTitle(item, lang)}
+                  </div>
+                  {details && (
+                    <div className="text-[11px] text-ink-muted leading-snug break-words">
+                      {details}
+                    </div>
+                  )}
                 </div>
                 <button
                   type="button"
@@ -438,40 +611,45 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
         </section>
       )}
 
-      {/* Price Watch */}
-      <section className="rounded-3xl bg-surface border border-hairline shadow-sm p-4 space-y-2.5">
+      {/* Layer 3 — Active Watchers */}
+      <section className="rounded-3xl bg-surface border border-hairline shadow-sm p-4 space-y-3">
         <div>
-          <div className="flex items-center gap-2 text-xs font-extrabold text-ink">
-            <Tag className="w-4 h-4 text-accent" />
-            <span>{t('autopilot.priceWatchTitle')}</span>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-extrabold text-ink min-w-0">
+              <Tag className="w-4 h-4 text-accent shrink-0" />
+              <span className="truncate">{t('autopilot.watchersTitle')}</span>
+            </div>
+            <span className="px-2 py-0.5 rounded-full bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text text-[10px] font-bold tabular-nums shrink-0">
+              {activeWatchers.length}
+            </span>
           </div>
-          <p className="text-[11px] text-ink-muted mt-0.5">{t('autopilot.priceWatchSub')}</p>
+          <p className="text-[11px] text-ink-muted mt-0.5">{t('autopilot.watchersSub')}</p>
         </div>
-        {snapshot.priceWatch.length === 0 ? (
-          <p className="text-xs text-ink-soft">{t('autopilot.priceEmpty')}</p>
+
+        {activeWatchers.length === 0 ? (
+          <p className="text-xs text-ink-soft">{t('autopilot.watchersEmpty')}</p>
         ) : (
-          <div className="space-y-2">
-            {snapshot.priceWatch.map((pw) => {
-              const isDemoPw = pw.id.startsWith('demo_pw_');
-              const titleText = priceItemTitle(pw);
-              const condText = isDemoPw
-                ? t(`autopilot.demoPrice.${pw.id}.cond`)
-                : pw.target_condition;
-              const notesText = priceItemNotes(pw);
-              return (
-                <div
-                  key={pw.id}
-                  className="rounded-2xl bg-canvas border border-hairline p-3 space-y-1"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="text-xs font-bold text-ink leading-snug">{titleText}</div>
-                    {statusBadge(pw.status)}
-                  </div>
-                  <div className="text-[11px] font-semibold text-accent">{condText}</div>
-                  {notesText && <div className="text-[11px] text-ink-muted">{notesText}</div>}
-                </div>
-              );
-            })}
+          <div className="space-y-2">{activeWatchers.map((pw) => renderWatcherCard(pw, true))}</div>
+        )}
+
+        {pendingSetup.length > 0 && (
+          <div className="pt-1 space-y-2">
+            <button
+              type="button"
+              onClick={() => setPendingOpen((o) => !o)}
+              aria-expanded={pendingOpen}
+              className="inline-flex min-h-[40px] px-3 rounded-full bg-canvas border border-hairline text-[11px] font-bold text-ink-muted items-center gap-1.5"
+            >
+              <span>{t('autopilot.pendingSetupPill', { count: pendingSetup.length })}</span>
+              {pendingOpen ? (
+                <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+              )}
+            </button>
+            {pendingOpen && (
+              <div className="space-y-2">{pendingSetup.map((pw) => renderWatcherCard(pw, false))}</div>
+            )}
           </div>
         )}
       </section>

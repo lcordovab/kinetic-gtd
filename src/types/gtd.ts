@@ -128,6 +128,25 @@ export interface ProjectItem {
   scratchpad_notes: string;
 }
 
+export type AutopilotStatus = 'ACTIVE' | 'AUTOMATED' | 'SCHEDULED' | 'PAUSED' | 'ARCHIVED';
+export type AutopilotLayer = 'CONQUERED' | 'FLOOR' | 'WATCHER' | 'ARCHIVED';
+export type PriceWatchStatus =
+  | 'ACTIVE_WATCHER'
+  | 'WATCHING'
+  | 'SETUP_NEEDED'
+  | 'WAITING_SIZE'
+  | 'TRIGGERED'
+  | 'ACQUIRED'
+  | 'PENDING'
+  | 'DONE'
+  | 'ARCHIVED';
+
+export interface AutopilotUpdatePatch {
+  status_value?: string;
+  next_due_date?: string;
+  autopilot_status?: AutopilotStatus;
+}
+
 export interface AutopilotItem {
   id: string;
   category: string;
@@ -145,6 +164,11 @@ export interface AutopilotItem {
   notes_pt?: string;
   status_value: string;
   target_value: string;
+  autopilot_status?: AutopilotStatus;
+  layer?: AutopilotLayer;
+  next_due_date?: string;
+  interval_days?: number;
+  proof_badge?: string;
 }
 
 export interface WellnessLogItem {
@@ -170,7 +194,9 @@ export interface PriceWatchItem {
   notes_it?: string;
   notes_es?: string;
   notes_pt?: string;
-  status: string;
+  status: PriceWatchStatus | string;
+  watcher_tool?: string;
+  watcher_url?: string;
 }
 
 export type BrainParkStatus = 'PARKED' | 'PROCESSED' | 'DISCARD';
@@ -247,7 +273,6 @@ export interface LocalPrefs {
   partnerBusyWeekend: boolean;
   eveningBrakeEnabled: boolean;
   fairMeterWeights: FairMeterWeights;
-  installmentsPaid: [boolean, boolean, boolean];
   stuckDraftTitle?: string;
 }
 

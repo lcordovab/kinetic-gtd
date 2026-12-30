@@ -10,7 +10,12 @@ import type {
   ProjectItem,
   TaskItem,
 } from '../types/gtd';
-import { getActiveWaitingItems, partitionExecuteTasks } from './sheetsApi';
+import {
+  getActiveAutopilotItems,
+  getActiveWaitingItems,
+  isPriceWatchArchived,
+  partitionExecuteTasks,
+} from './sheetsApi';
 
 export type SearchCategory =
   | 'all'
@@ -269,7 +274,7 @@ export function searchSnapshot({
 
   // 5. Autopilot + Price Watch
   const matchedAutopilot: SearchAutopilotResult[] = [];
-  for (const item of snapshot.autopilot ?? []) {
+  for (const item of getActiveAutopilotItems(snapshot.autopilot ?? [])) {
     const haystack = [
       item.id,
       item.category,
@@ -286,6 +291,7 @@ export function searchSnapshot({
       item.notes_es,
       item.notes_pt,
       item.status_value,
+      item.proof_badge,
     ];
     if (!matchesSearchQuery(haystack, query)) continue;
     matchedAutopilot.push({
@@ -297,6 +303,7 @@ export function searchSnapshot({
 
   const matchedPriceWatch: SearchPriceWatchResult[] = [];
   for (const item of snapshot.priceWatch ?? []) {
+    if (isPriceWatchArchived(item)) continue;
     const haystack = [
       item.id,
       item.item,
@@ -311,6 +318,7 @@ export function searchSnapshot({
       item.notes_es,
       item.notes_pt,
       item.status,
+      item.watcher_tool,
     ];
     if (!matchesSearchQuery(haystack, query)) continue;
     matchedPriceWatch.push({

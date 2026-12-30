@@ -72,41 +72,6 @@ const DATE_LOCALE_MAP: Record<Lang, string> = {
   PT: 'pt-BR',
 };
 
-const DEMO_AP_KEY_MAP: Record<string, { title: string; details: string }> = {
-  demo_ap_mobility: {
-    title: 'autopilot.itemTitles.dailyMobility',
-    details: 'autopilot.itemTitles.dailyMobilityDetails',
-  },
-  demo_ap_supp: {
-    title: 'autopilot.itemTitles.supplements',
-    details: 'autopilot.itemTitles.supplementsDetails',
-  },
-  demo_ap_care: {
-    title: 'autopilot.itemTitles.eveningCheck',
-    details: 'autopilot.itemTitles.eveningCheckDetails',
-  },
-  demo_ap_audio: {
-    title: 'autopilot.itemTitles.audioLibrary',
-    details: 'autopilot.itemTitles.audioLibraryDetails',
-  },
-  demo_ap_groceries: {
-    title: 'autopilot.itemTitles.groceriesMode',
-    details: 'autopilot.itemTitles.groceriesModeDetails',
-  },
-  demo_ap_clean: {
-    title: 'autopilot.itemTitles.sharedCleanCook',
-    details: 'autopilot.itemTitles.sharedCleanCookDetails',
-  },
-  demo_ap_bills: {
-    title: 'autopilot.itemTitles.utilityReview',
-    details: 'autopilot.itemTitles.utilityReviewDetails',
-  },
-  demo_ap_trip: {
-    title: 'autopilot.itemTitles.tripBooking',
-    details: 'autopilot.itemTitles.tripBookingDetails',
-  },
-};
-
 function formatTimeFromMs(
   ms: number,
   hasExplicitTime: boolean,
@@ -200,38 +165,34 @@ function getQualBadgeStyle(tag: string): { labelKey?: string; className: string 
 
 function resolveLogNote(
   entry: WellnessLogItem,
+  autopilotItems: AutopilotItem[],
+  lang: Lang,
   t: (key: string, vars?: Record<string, string | number>) => string,
 ): string {
   if (/^sys_[1-4]$/.test(entry.task_id)) {
     return t(`wellness.demoNotes.${entry.task_id}`);
   }
-  const apMapped = DEMO_AP_KEY_MAP[entry.task_id];
-  if (apMapped) {
-    return t(apMapped.title);
+  const matchedAp = autopilotItems.find((a) => a.id === entry.task_id);
+  if (matchedAp) {
+    return getAutopilotTitle(matchedAp, lang);
   }
   return entry.notes?.trim() || entry.qual_tag?.trim() || entry.action_type;
 }
 
-function getAutopilotDisplayTitle(
-  item: AutopilotItem,
-  lang: Lang,
-  t: (key: string, vars?: Record<string, string | number>) => string,
-): string {
-  const hasLocalized = Boolean(
-    item.title_en || item.title_it || item.title_es || item.title_pt,
-  );
-  if (hasLocalized) return getAutopilotTitle(item, lang);
-  const mapped = DEMO_AP_KEY_MAP[item.id];
-  return mapped ? t(mapped.title) : getAutopilotTitle(item, lang);
+function getAutopilotDisplayTitle(item: AutopilotItem, lang: Lang): string {
+  return getAutopilotTitle(item, lang);
 }
 
 function formatAutopilotStatusPill(item: AutopilotItem): string {
   const targetNum = parseAutopilotCounter(item.target_value);
   const statusNum = parseAutopilotCounter(item.status_value);
+  if (item.proof_badge && (targetNum === null || targetNum <= 1)) {
+    return item.proof_badge;
+  }
   if (targetNum !== null && targetNum > 0 && statusNum !== null) {
     return `${Math.min(targetNum, statusNum)}/${targetNum}`;
   }
-  return item.status_value || item.target_value || 'ON';
+  return item.autopilot_status || item.status_value || item.target_value || 'ON';
 }
 
 export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
@@ -543,7 +504,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
   };
 
   const renderLogCard = (entry: WellnessLogItem, idx: number) => {
-    const title = resolveLogNote(entry, t);
+    const title = resolveLogNote(entry, snapshot.autopilot, lang, t);
     const tagStyle = entry.qual_tag ? getQualBadgeStyle(entry.qual_tag) : null;
     const tagLabel = tagStyle?.labelKey ? t(tagStyle.labelKey) : entry.qual_tag;
 
@@ -1127,7 +1088,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                                   t('wellnessBreakdown.autopilotRoutineBadge')}
                               </div>
                               <h3 className="text-xs font-extrabold text-ink leading-snug">
-                                {getAutopilotDisplayTitle(ap, lang, t)}
+                                {getAutopilotDisplayTitle(ap, lang)}
                               </h3>
                             </div>
                             <span className="shrink-0 px-2 py-0.5 rounded-full bg-surface border border-hairline text-ink-muted text-[10px] font-bold tabular-nums">

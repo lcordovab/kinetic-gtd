@@ -548,17 +548,41 @@ function doPost(e) {
 
     if (action === "UPDATE_AUTOPILOT") {
       var autoSheet = ss.getSheetByName("Autopilot");
-      var aData = autoSheet.getDataRange().getValues();
-      var aIdCol = getHeaderIndex(aData[0], "id");
-      var aStatCol = getHeaderIndex(aData[0], "status_value");
+      var matchedAutopilot = false;
+      if (autoSheet) {
+        var aData = autoSheet.getDataRange().getValues();
+        if (aData.length > 1) {
+          var aHeaders = aData[0];
+          var aIdCol = getHeaderIndex(aHeaders, "id");
+          var aStatCol = getHeaderIndex(aHeaders, "status_value");
+          var aDueCol = getHeaderIndex(aHeaders, "next_due_date");
+          var aApStatusCol = getHeaderIndex(aHeaders, "autopilot_status");
+          var targetAutoId = String(data.id || "").trim();
 
-      for (var a = 1; a < aData.length; a++) {
-        if (String(aData[a][aIdCol]) === String(data.id)) {
-          autoSheet.getRange(a + 1, aStatCol + 1).setValue(data.status_value);
-          break;
+          if (aIdCol !== -1 && targetAutoId) {
+            for (var a = 1; a < aData.length; a++) {
+              if (String(aData[a][aIdCol] || "").trim() === targetAutoId) {
+                if (aStatCol !== -1 && data.status_value !== undefined) {
+                  autoSheet.getRange(a + 1, aStatCol + 1).setValue(data.status_value);
+                }
+                if (aDueCol !== -1 && data.next_due_date !== undefined) {
+                  var dueRange = autoSheet.getRange(a + 1, aDueCol + 1);
+                  dueRange.setNumberFormat("@");
+                  dueRange.setValue(String(data.next_due_date).trim());
+                }
+                if (aApStatusCol !== -1 && data.autopilot_status !== undefined) {
+                  autoSheet
+                    .getRange(a + 1, aApStatusCol + 1)
+                    .setValue(String(data.autopilot_status).trim().toUpperCase());
+                }
+                matchedAutopilot = true;
+                break;
+              }
+            }
+          }
         }
       }
-      return jsonResponse({ status: "success" });
+      return jsonResponse({ status: "success", id: data.id, matched: matchedAutopilot });
     }
 
     if (action === "LOG_WELLNESS") {

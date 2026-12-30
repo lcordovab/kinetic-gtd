@@ -1,5 +1,8 @@
 import type {
   AutopilotItem,
+  AutopilotLayer,
+  AutopilotStatus,
+  AutopilotUpdatePatch,
   BrainParkItem,
   BrainParkStatus,
   CompletedHistoryItem,
@@ -646,14 +649,271 @@ export function isAutopilotTargetReached(statusValue: string, targetValue: strin
   return Boolean(statusUpper) && Boolean(targetUpper) && statusUpper === targetUpper;
 }
 
+export const AUTOPILOT_DUE_WINDOW_DAYS = 7;
+
+const VALID_AUTOPILOT_STATUSES = new Set<AutopilotStatus>([
+  'ACTIVE',
+  'AUTOMATED',
+  'SCHEDULED',
+  'PAUSED',
+  'ARCHIVED',
+]);
+
+const VALID_AUTOPILOT_LAYERS = new Set<AutopilotLayer>([
+  'CONQUERED',
+  'FLOOR',
+  'WATCHER',
+  'ARCHIVED',
+]);
+
+export function normalizeAutopilotStatus(val: unknown): AutopilotStatus | undefined {
+  const s = cleanStr(val).toUpperCase() as AutopilotStatus;
+  return VALID_AUTOPILOT_STATUSES.has(s) ? s : undefined;
+}
+
+export function normalizeAutopilotLayer(val: unknown): AutopilotLayer | undefined {
+  const s = cleanStr(val).toUpperCase() as AutopilotLayer;
+  return VALID_AUTOPILOT_LAYERS.has(s) ? s : undefined;
+}
+
+export function normalizeIsoDateOnly(val: unknown): string | undefined {
+  const cleaned = cleanStr(val);
+  if (!cleaned) return undefined;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(cleaned)) return cleaned;
+  const parsed = Date.parse(cleaned);
+  if (Number.isNaN(parsed)) return undefined;
+  return formatLocalDateStr(new Date(parsed));
+}
+
+export function normalizeIntervalDays(val: unknown): number | undefined {
+  const raw = cleanStr(val);
+  if (!raw) return undefined;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return undefined;
+  return Math.round(n);
+}
+
+export function normalizePriceWatchStatus(val: unknown): string {
+  const s = cleanStr(val).toUpperCase();
+  return s || 'WATCHING';
+}
+
+export function normalizeSafeExternalUrl(val: unknown): string | undefined {
+  const cleaned = cleanStr(val);
+  if (!cleaned) return undefined;
+  return /^https?:\/\/\S+$/i.test(cleaned) ? cleaned : undefined;
+}
+
 const INACTIVE_AUTOPILOT_STATUSES = new Set(['ARCHIVED', 'DISABLED', 'INACTIVE', 'PAUSED']);
+
+export function isAutopilotItemHidden(item: AutopilotItem): boolean {
+  const apStatus = normalizeAutopilotStatus(item.autopilot_status);
+  if (apStatus === 'ARCHIVED' || apStatus === 'PAUSED') return true;
+  const layer = normalizeAutopilotLayer(item.layer);
+  if (layer === 'ARCHIVED') return true;
+  const statusUpper = cleanStr(item.status_value).toUpperCase();
+  return INACTIVE_AUTOPILOT_STATUSES.has(statusUpper);
+}
 
 export function getActiveAutopilotItems(items: AutopilotItem[]): AutopilotItem[] {
   return (items ?? []).filter((item) => {
     if (!cleanStr(getAutopilotTitle(item, 'EN'))) return false;
-    const statusUpper = cleanStr(item.status_value).toUpperCase();
-    return !INACTIVE_AUTOPILOT_STATUSES.has(statusUpper);
+    return !isAutopilotItemHidden(item);
   });
+}
+
+function parseLocalDateMidnightMs(dateStr: string): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
+  if (!m) return null;
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  const dt = new Date(y, mo - 1, d, 0, 0, 0, 0);
+  if (Number.isNaN(dt.getTime())) return null;
+  return dt.getTime();
+}
+
+export function getDaysUntilDue(
+  nextDueDate?: string,
+  nowMs: number = Date.now(),
+): number | null {
+  const normalized = normalizeIsoDateOnly(nextDueDate);
+  if (!normalized) return null;
+  const dueMs = parseLocalDateMidnightMs(normalized);
+  if (dueMs === null) return null;
+  const nowDate = new Date(nowMs);
+  const todayMs = new Date(
+    nowDate.getFullYear(),
+    nowDate.getMonth(),
+    nowDate.getDate(),
+    0,
+    0,
+    0,
+    0,
+  ).getTime();
+  return Math.round((dueMs - todayMs) / 86_400_000);
+}
+
+export function addDaysToDateStr(dateStr: string, days: number): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
+  if (!m) {
+    const base = new Date();
+    base.setDate(base.getDate() + Math.round(days));
+    return formatLocalDateStr(base);
+  }
+  const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0, 0);
+  dt.setDate(dt.getDate() + Math.round(days));
+  return formatLocalDateStr(dt);
+}
+
+export function isConqueredLayerAutopilotItem(item: AutopilotItem): boolean {
+  const apStatus = normalizeAutopilotStatus(item.autopilot_status);
+  if (apStatus === 'AUTOMATED' || apStatus === 'SCHEDULED') return true;
+  return normalizeAutopilotLayer(item.layer) === 'CONQUERED';
+}
+
+export function isAutopilotItemDue(
+  item: AutopilotItem,
+  nowMs: number = Date.now(),
+  windowDays: number = AUTOPILOT_DUE_WINDOW_DAYS,
+): boolean {
+  if (isAutopilotItemHidden(item)) return false;
+  if (!isConqueredLayerAutopilotItem(item)) return false;
+  const days = getDaysUntilDue(item.next_due_date, nowMs);
+  return days !== null && days <= windowDays;
+}
+
+export function partitionAutopilotItems(
+  items: AutopilotItem[],
+  nowMs: number = Date.now(),
+  windowDays: number = AUTOPILOT_DUE_WINDOW_DAYS,
+): {
+  dueNow: AutopilotItem[];
+  standingConquered: AutopilotItem[];
+  sleeping: AutopilotItem[];
+  floors: AutopilotItem[];
+} {
+  const active = getActiveAutopilotItems(items);
+  const dueEntries: { item: AutopilotItem; days: number }[] = [];
+  const sleepingEntries: { item: AutopilotItem; days: number }[] = [];
+  const standingConquered: AutopilotItem[] = [];
+  const floors: AutopilotItem[] = [];
+
+  for (const item of active) {
+    if (isConqueredLayerAutopilotItem(item)) {
+      const days = getDaysUntilDue(item.next_due_date, nowMs);
+      if (days !== null && days <= windowDays) {
+        dueEntries.push({ item, days });
+      } else if (days !== null && days > windowDays) {
+        sleepingEntries.push({ item, days });
+      } else {
+        standingConquered.push(item);
+      }
+      continue;
+    }
+
+    if (normalizeAutopilotLayer(item.layer) === 'WATCHER') {
+      continue;
+    }
+
+    floors.push(item);
+  }
+
+  dueEntries.sort((a, b) => a.days - b.days);
+  sleepingEntries.sort((a, b) => a.days - b.days);
+
+  return {
+    dueNow: dueEntries.map((e) => e.item),
+    standingConquered,
+    sleeping: sleepingEntries.map((e) => e.item),
+    floors,
+  };
+}
+
+export function computeDueAutopilotCompletion(
+  item: AutopilotItem,
+  nowMs: number = Date.now(),
+): {
+  patch: AutopilotUpdatePatch;
+  nextItem: AutopilotItem;
+  retired: boolean;
+} {
+  const todayStr = formatLocalDateStr(new Date(nowMs));
+  const targetNum = parseAutopilotCounter(item.target_value) ?? 1;
+  const currentNum = parseAutopilotCounter(item.status_value) ?? 0;
+  const intervalDays = normalizeIntervalDays(item.interval_days) ?? 0;
+  const dueStr = normalizeIsoDateOnly(item.next_due_date);
+  const baseDateStr = dueStr && dueStr > todayStr ? dueStr : todayStr;
+
+  let patch: AutopilotUpdatePatch;
+  let retired = false;
+
+  if (targetNum > 1) {
+    const nextCount = Math.min(targetNum, currentNum + 1);
+    if (nextCount >= targetNum) {
+      patch = { status_value: String(nextCount), autopilot_status: 'ARCHIVED' };
+      retired = true;
+    } else {
+      patch = {
+        status_value: String(nextCount),
+        ...(intervalDays > 0 ? { next_due_date: addDaysToDateStr(baseDateStr, intervalDays) } : {}),
+      };
+    }
+  } else if (intervalDays > 0) {
+    patch = {
+      status_value: item.status_value,
+      next_due_date: addDaysToDateStr(baseDateStr, intervalDays),
+      ...(item.autopilot_status ? { autopilot_status: item.autopilot_status } : {}),
+    };
+  } else {
+    patch = { status_value: '1', autopilot_status: 'ARCHIVED' };
+    retired = true;
+  }
+
+  return {
+    patch,
+    nextItem: { ...item, ...patch },
+    retired,
+  };
+}
+
+export function buildUpdateAutopilotPayload(
+  id: string,
+  patch: AutopilotUpdatePatch,
+): Record<string, unknown> {
+  return {
+    id,
+    ...(patch.status_value !== undefined ? { status_value: patch.status_value } : {}),
+    ...(patch.next_due_date !== undefined ? { next_due_date: patch.next_due_date } : {}),
+    ...(patch.autopilot_status !== undefined ? { autopilot_status: patch.autopilot_status } : {}),
+  };
+}
+
+export function isPriceWatchArchived(item: Pick<PriceWatchItem, 'status'>): boolean {
+  return cleanStr(item.status).toUpperCase() === 'ARCHIVED';
+}
+
+export function partitionPriceWatchItems(items: PriceWatchItem[]): {
+  activeWatchers: PriceWatchItem[];
+  pendingSetup: PriceWatchItem[];
+} {
+  const activeWatchers: PriceWatchItem[] = [];
+  const pendingSetup: PriceWatchItem[] = [];
+
+  for (const item of items ?? []) {
+    const status = cleanStr(item.status).toUpperCase();
+    if (status === 'ARCHIVED' || status === 'ACQUIRED' || status === 'DONE') {
+      continue;
+    }
+    const hasTool = cleanStr(item.watcher_tool).length > 0;
+    if (status === 'ACTIVE_WATCHER' || ((status === 'WATCHING' || status === 'TRIGGERED') && hasTool)) {
+      activeWatchers.push(item);
+      continue;
+    }
+    pendingSetup.push(item);
+  }
+
+  return { activeWatchers, pendingSetup };
 }
 
 const WELLNESS_COMPLETION_ACTIONS = new Set([
@@ -1265,7 +1525,7 @@ function normalizeTask(row: Record<string, unknown>): TaskItem {
   };
 }
 
-function normalizeSnapshot(raw: Record<string, unknown>): KineticSnapshot {
+export function normalizeSnapshot(raw: Record<string, unknown>): KineticSnapshot {
   const tabs = (raw.tabs ?? {}) as Record<string, Record<string, unknown>[]>;
   const tasks = (tabs.Tasks ?? [])
     .filter((r) => r && String(r.id ?? '').trim() !== '')
@@ -1330,6 +1590,11 @@ function normalizeSnapshot(raw: Record<string, unknown>): KineticSnapshot {
       const notes_it = optLocalizedStr(r.notes_it ?? r.details_it);
       const notes_es = optLocalizedStr(r.notes_es ?? r.details_es);
       const notes_pt = optLocalizedStr(r.notes_pt ?? r.details_pt);
+      const autopilot_status = normalizeAutopilotStatus(r.autopilot_status);
+      const layer = normalizeAutopilotLayer(r.layer);
+      const next_due_date = normalizeIsoDateOnly(r.next_due_date);
+      const interval_days = normalizeIntervalDays(r.interval_days);
+      const proof_badge = optLocalizedStr(r.proof_badge);
 
       return {
         id: String(r.id ?? ''),
@@ -1348,6 +1613,11 @@ function normalizeSnapshot(raw: Record<string, unknown>): KineticSnapshot {
         ...(notes_pt ? { notes_pt } : {}),
         status_value: String(r.status_value ?? '0'),
         target_value: String(r.target_value ?? '1'),
+        ...(autopilot_status ? { autopilot_status } : {}),
+        ...(layer ? { layer } : {}),
+        ...(next_due_date ? { next_due_date } : {}),
+        ...(interval_days !== undefined ? { interval_days } : {}),
+        ...(proof_badge ? { proof_badge } : {}),
       };
     });
 
@@ -1374,6 +1644,8 @@ function normalizeSnapshot(raw: Record<string, unknown>): KineticSnapshot {
       const notes_it = optLocalizedStr(r.notes_it);
       const notes_es = optLocalizedStr(r.notes_es);
       const notes_pt = optLocalizedStr(r.notes_pt);
+      const watcher_tool = optLocalizedStr(r.watcher_tool);
+      const watcher_url = normalizeSafeExternalUrl(r.watcher_url);
 
       return {
         id: String(r.id ?? ''),
@@ -1388,7 +1660,9 @@ function normalizeSnapshot(raw: Record<string, unknown>): KineticSnapshot {
         ...(notes_it ? { notes_it } : {}),
         ...(notes_es ? { notes_es } : {}),
         ...(notes_pt ? { notes_pt } : {}),
-        status: String(r.status ?? 'WATCHING').toUpperCase(),
+        status: normalizePriceWatchStatus(r.status),
+        ...(watcher_tool ? { watcher_tool } : {}),
+        ...(watcher_url ? { watcher_url } : {}),
       };
     });
 
@@ -1470,6 +1744,31 @@ export function loadSnapshotCache(): KineticSnapshot | null {
         : [],
       projects: Array.isArray(parsed.projects)
         ? parsed.projects.map((p) => ({ ...p, status: normalizeProjectStatus(p.status) }))
+        : [],
+      autopilot: Array.isArray(parsed.autopilot)
+        ? parsed.autopilot.map((a) => {
+            const autopilot_status = normalizeAutopilotStatus(a.autopilot_status);
+            const layer = normalizeAutopilotLayer(a.layer);
+            const next_due_date = normalizeIsoDateOnly(a.next_due_date);
+            const interval_days = normalizeIntervalDays(a.interval_days);
+            return {
+              ...a,
+              ...(autopilot_status ? { autopilot_status } : { autopilot_status: undefined }),
+              ...(layer ? { layer } : { layer: undefined }),
+              ...(next_due_date ? { next_due_date } : { next_due_date: undefined }),
+              ...(interval_days !== undefined ? { interval_days } : { interval_days: undefined }),
+            };
+          })
+        : [],
+      priceWatch: Array.isArray(parsed.priceWatch)
+        ? parsed.priceWatch.map((pw) => {
+            const watcher_url = normalizeSafeExternalUrl(pw.watcher_url);
+            return {
+              ...pw,
+              status: normalizePriceWatchStatus(pw.status),
+              ...(watcher_url ? { watcher_url } : { watcher_url: undefined }),
+            };
+          })
         : [],
       waitingFor: normalizeWaitingForList(parsed.waitingFor),
       brainPark: normalizeBrainParkList(parsed.brainPark),

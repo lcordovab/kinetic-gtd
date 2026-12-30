@@ -30,6 +30,8 @@ import {
 } from './lib/vault';
 import {
   FOLLOWUP_WINDOW_MS,
+  buildUpdateAutopilotPayload,
+  computeDueAutopilotCompletion,
   extractTaskWaitingMetadata,
   fetchLiveSnapshot,
   flushQueue,
@@ -602,6 +604,33 @@ const CockpitShell: React.FC<{
     }
   };
 
+  const handleCompleteDueAutopilot = (item: AutopilotItem) => {
+    const { patch, retired } = computeDueAutopilotCompletion(item, nowMs);
+    commitSnapshot((prev) => ({
+      ...prev,
+      autopilot: prev.autopilot.map((a) => (a.id === item.id ? { ...a, ...patch } : a)),
+    }));
+    void mutate('UPDATE_AUTOPILOT', buildUpdateAutopilotPayload(item.id, patch));
+
+    const todayStr = formatLocalDateStr(new Date(nowMs));
+    const apKey = `autopilot:${todayStr}::${item.id.trim().toLowerCase()}`;
+    if (
+      !recentDailyLogKeysRef.current.has(apKey) &&
+      !hasAutopilotLogForDay(snapshot?.wellnessLog ?? [], item.id, todayStr)
+    ) {
+      recentDailyLogKeysRef.current.add(apKey);
+      handleLogWellness('AUTOPILOT', 'Peace Protected', 1, getAutopilotTitle(item, 'EN'), item.id);
+    }
+
+    if (retired) {
+      showToast(t('autopilot.dueRetiredToast'));
+    } else if (patch.next_due_date) {
+      showToast(t('autopilot.dueCompletedToast', { date: patch.next_due_date }));
+    } else {
+      showToast(t('autopilot.careLoggedToast'));
+    }
+  };
+
   const handleReopenCompleted = (item: CompletedHistoryItem) => {
     const now = Date.now();
     const nowIso = new Date(now).toISOString();
@@ -774,9 +803,9 @@ const CockpitShell: React.FC<{
         {activeTab === 'autopilot' && (
           <AutopilotView
             snapshot={activeSnap}
-            prefs={prefs}
-            onUpdatePrefs={onUpdatePrefs}
+            nowMs={nowMs}
             onUpdateAutopilot={handleUpdateAutopilot}
+            onCompleteDueAutopilot={handleCompleteDueAutopilot}
           />
         )}
 

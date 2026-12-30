@@ -17,7 +17,6 @@ export const DEFAULT_PREFS: LocalPrefs = {
     peaceProtected: 3,
     fulfillmentLived: 3,
   },
-  installmentsPaid: [false, false, false],
 };
 
 export function getVaultCreds(): VaultCredentials | null {
@@ -70,6 +69,7 @@ function sanitizeLocalPrefs(raw: Record<string, unknown>): LocalPrefs {
     wellnessWindow: _ignoredWellnessWindow,
     completedWindow: _ignoredCompletedWindow,
     activeWindow: _ignoredActiveWindow,
+    installmentsPaid: _ignoredInstallments,
     ...rest
   } = raw;
   const parsed = rest as Partial<LocalPrefs>;
@@ -80,10 +80,6 @@ function sanitizeLocalPrefs(raw: Record<string, unknown>): LocalPrefs {
       ...DEFAULT_PREFS.fairMeterWeights,
       ...(parsed.fairMeterWeights || {}),
     },
-    installmentsPaid:
-      Array.isArray(parsed.installmentsPaid) && parsed.installmentsPaid.length === 3
-        ? (parsed.installmentsPaid.map(Boolean) as [boolean, boolean, boolean])
-        : DEFAULT_PREFS.installmentsPaid,
   };
 }
 
