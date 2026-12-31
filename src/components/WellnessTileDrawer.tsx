@@ -17,7 +17,6 @@ import {
 import type {
   AutopilotItem,
   CompletedHistoryItem,
-  CompletedWindow,
   GroupedCompletedHistory,
   KineticSnapshot,
   Lang,
@@ -30,6 +29,8 @@ import type {
 } from '../types/gtd';
 import { useI18n } from '../lib/i18n';
 import {
+  ROME_TIMEZONE,
+  diffDateKeys,
   filterWellnessLogByWindow,
   formatWaitingShortDate,
   getActiveAutopilotItems,
@@ -39,6 +40,7 @@ import {
   getProjectNextAction,
   getProjectOutcome,
   getProjectTitle,
+  getRomeDateKey,
   getTaskSilentDecay,
   getTaskTitle,
   getWaitingDisplaySubject,
@@ -55,8 +57,6 @@ import {
 
 interface WellnessTileDrawerProps {
   tile: WellnessTileKey | null;
-  initialWindow?: CompletedWindow;
-  resetSeq?: number;
   snapshot: KineticSnapshot;
   completedHistory: GroupedCompletedHistory;
   waiting: PartitionedWaitingItems;
@@ -90,44 +90,39 @@ function formatTimeFromMs(
 ): string {
   if (!ms || ms <= 0) return t('completed.timeUnknown');
 
-  const nowDate = new Date(nowMs);
-  const startOfTodayMs = new Date(
-    nowDate.getFullYear(),
-    nowDate.getMonth(),
-    nowDate.getDate(),
-  ).getTime();
-  const startOfYesterdayMs = startOfTodayMs - 86_400_000;
+  const todayKey = getRomeDateKey(nowMs);
+  const itemKey = getRomeDateKey(ms);
+  const diffDays = itemKey && todayKey ? diffDateKeys(todayKey, itemKey) : 0;
   const date = new Date(ms);
 
   if (hasExplicitTime) {
     const diffMs = Math.max(0, nowMs - ms);
-    if (ms >= startOfTodayMs) {
+    if (diffDays === 0) {
       if (diffMs < 60_000) return t('completed.timeJustNow');
       if (diffMs < 3_600_000) {
         return t('completed.timeMinsAgo', { n: Math.max(1, Math.floor(diffMs / 60_000)) });
       }
       return t('completed.timeHoursAgo', { n: Math.max(1, Math.floor(diffMs / 3_600_000)) });
     }
-    if (ms >= startOfYesterdayMs) return t('completed.timeYesterday');
+    if (diffDays === 1) return t('completed.timeYesterday');
   }
 
-  if (ms >= startOfTodayMs) return t('completed.timeToday');
-  if (ms >= startOfYesterdayMs) return t('completed.timeYesterday');
+  if (diffDays === 0) return t('completed.timeToday');
+  if (diffDays === 1) return t('completed.timeYesterday');
 
-  const itemDayMs = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-  const diffDays = Math.round((startOfTodayMs - itemDayMs) / 86_400_000);
   if (diffDays > 1 && diffDays < 7) {
     return t('completed.timeDaysAgo', { n: diffDays });
   }
-  const sameYear = date.getFullYear() === nowDate.getFullYear();
+  const sameYear = itemKey.slice(0, 4) === todayKey.slice(0, 4);
   try {
     return new Intl.DateTimeFormat(DATE_LOCALE_MAP[lang], {
       month: 'short',
       day: 'numeric',
+      timeZone: ROME_TIMEZONE,
       ...(sameYear ? {} : { year: '2-digit' }),
     }).format(date);
   } catch {
-    return date.toISOString().split('T')[0];
+    return itemKey || date.toISOString().split('T')[0];
   }
 }
 
@@ -206,8 +201,6 @@ function formatAutopilotStatusPill(item: AutopilotItem): string {
 
 export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
   tile,
-  initialWindow = 'today',
-  resetSeq = 0,
   snapshot,
   completedHistory,
   waiting,
@@ -225,28 +218,18 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
   onToast,
 }) => {
   const { lang, t } = useI18n();
-  const [selectedWindow, setSelectedWindow] = useState<CompletedWindow>(initialWindow);
   const [confirmSimplifyCode, setConfirmSimplifyCode] = useState<string | null>(null);
   const prevTileRef = useRef<WellnessTileKey | null>(null);
-  const prevResetSeqRef = useRef<number>(resetSeq);
 
   useEffect(() => {
     if (tile && tile !== prevTileRef.current) {
-      setSelectedWindow(initialWindow);
       setConfirmSimplifyCode(null);
     }
     if (!tile) {
       setConfirmSimplifyCode(null);
     }
     prevTileRef.current = tile;
-  }, [tile, initialWindow]);
-
-  useEffect(() => {
-    if (resetSeq !== prevResetSeqRef.current) {
-      prevResetSeqRef.current = resetSeq;
-      setSelectedWindow('today');
-    }
-  }, [resetSeq]);
+  }, [tile]);
 
   useEffect(() => {
     if (!tile) return;
@@ -293,73 +276,39 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
     [highLeakTasks],
   );
 
-  const windowLogs = useMemo(
-    () => ({
-      today: filterWellnessLogByWindow(snapshot.wellnessLog, 'today', nowMs),
-      '7d': filterWellnessLogByWindow(snapshot.wellnessLog, '7d', nowMs),
-      '30d': filterWellnessLogByWindow(snapshot.wellnessLog, '30d', nowMs),
-    }),
+  const todayLogs = useMemo(
+    () => filterWellnessLogByWindow(snapshot.wellnessLog, 'today', nowMs),
     [snapshot.wellnessLog, nowMs],
   );
 
-  const windowCompletedByTile = useMemo(
+  const todayCompletedByTile = useMemo(
     () => ({
-      prioritizing: {
-        today: completedHistory.windowToday.filter(isCompletedPrioritizingWin),
-        '7d': completedHistory.window7d.filter(isCompletedPrioritizingWin),
-        '30d': completedHistory.window30d.filter(isCompletedPrioritizingWin),
-      },
-      leaks: {
-        today: completedHistory.windowToday.filter(isCompletedLeakWin),
-        '7d': completedHistory.window7d.filter(isCompletedLeakWin),
-        '30d': completedHistory.window30d.filter(isCompletedLeakWin),
-      },
+      prioritizing: completedHistory.windowToday.filter(isCompletedPrioritizingWin),
+      leaks: completedHistory.windowToday.filter(isCompletedLeakWin),
     }),
-    [completedHistory],
+    [completedHistory.windowToday],
   );
 
-  const windowLogEntriesByTile = useMemo(
+  const todayLogEntriesByTile = useMemo(
     () => ({
-      simplified: {
-        today: windowLogs.today.filter(isWellnessSimplificationEntry),
-        '7d': windowLogs['7d'].filter(isWellnessSimplificationEntry),
-        '30d': windowLogs['30d'].filter(isWellnessSimplificationEntry),
-      },
-      fulfillment: {
-        today: windowLogs.today.filter(isWellnessFulfillmentEntry),
-        '7d': windowLogs['7d'].filter(isWellnessFulfillmentEntry),
-        '30d': windowLogs['30d'].filter(isWellnessFulfillmentEntry),
-      },
+      simplified: todayLogs.filter(isWellnessSimplificationEntry),
+      fulfillment: todayLogs.filter(isWellnessFulfillmentEntry),
     }),
-    [windowLogs],
+    [todayLogs],
   );
 
   if (!tile) return null;
 
   const isCompletedTile = tile === 'prioritizing' || tile === 'leaks';
-  const selectedCompletedItems = isCompletedTile
-    ? windowCompletedByTile[tile][selectedWindow]
-    : [];
-  const selectedLogEntries = isCompletedTile
-    ? []
-    : windowLogEntriesByTile[tile][selectedWindow];
-
-  const getWindowCount = (win: CompletedWindow): number =>
-    isCompletedTile
-      ? windowCompletedByTile[tile][win].length
-      : windowLogEntriesByTile[tile][win].length;
+  const selectedCompletedItems = isCompletedTile ? todayCompletedByTile[tile] : [];
+  const selectedLogEntries = isCompletedTile ? [] : todayLogEntriesByTile[tile];
 
   const fulfillmentWindowPts =
     tile === 'fulfillment'
       ? selectedLogEntries.reduce((sum, entry) => sum + entry.impact_points, 0)
       : 0;
 
-  const windowLabel =
-    selectedWindow === 'today'
-      ? t('completed.windowToday')
-      : selectedWindow === '7d'
-        ? t('completed.window7d')
-        : t('completed.window30d');
+  const windowLabel = t('completed.windowToday');
 
   const simplifiedSnapshotCount =
     simplifiedProjects.length + parkedProjects.length + autopilotProjects.length;
@@ -429,12 +378,6 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                       window: windowLabel,
                     }),
             };
-
-  const windowTabs: { id: CompletedWindow; label: string; count: number }[] = [
-    { id: 'today', label: t('completed.windowToday'), count: getWindowCount('today') },
-    { id: '7d', label: t('completed.window7d'), count: getWindowCount('7d') },
-    { id: '30d', label: t('completed.window30d'), count: getWindowCount('30d') },
-  ];
 
   const findLinkedTask = (proj: ProjectItem): TaskItem | undefined => {
     const byActiveId = proj.active_task_id
@@ -608,36 +551,6 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
           >
             <X className="w-5 h-5" />
           </button>
-        </div>
-
-        {/* Window Switcher */}
-        <div className="px-4 py-2.5 bg-canvas/60 border-b border-hairline shrink-0">
-          <div className="grid grid-cols-3 gap-1.5 bg-surface border border-hairline rounded-2xl p-1">
-            {windowTabs.map((tab) => {
-              const isActive = selectedWindow === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setSelectedWindow(tab.id)}
-                  className={`min-h-[40px] px-1.5 rounded-xl text-[11px] font-bold transition-colors flex items-center justify-center gap-1 ${
-                    isActive
-                      ? 'bg-accent text-white shadow-sm'
-                      : 'text-ink-muted hover:text-ink'
-                  }`}
-                >
-                  <span className="truncate">{tab.label}</span>
-                  <span
-                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums shrink-0 ${
-                      isActive ? 'bg-white/20 text-white' : 'bg-canvas text-ink-soft'
-                    }`}
-                  >
-                    {tab.count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
         </div>
 
         {/* Scrollable Breakdown Body */}
@@ -1353,11 +1266,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                     {t('wellnessBreakdown.fulfillmentEmptyTitle')}
                   </div>
                   <p className="text-xs text-ink-muted leading-relaxed max-w-xs mx-auto">
-                    {selectedWindow === 'today'
-                      ? t('wellnessBreakdown.fulfillmentEmptyToday')
-                      : selectedWindow === '7d'
-                        ? t('wellnessBreakdown.fulfillmentEmpty7d')
-                        : t('wellnessBreakdown.fulfillmentEmpty30d')}
+                    {t('wellnessBreakdown.fulfillmentEmptyToday')}
                   </p>
                   <button
                     type="button"

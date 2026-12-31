@@ -306,7 +306,24 @@ export interface LocalPrefs {
 }
 
 export type CompletedWindow = 'today' | '7d' | '30d';
-export type WellnessWindow = CompletedWindow;
+export type DailyFairMeterSource = 'live' | 'snapshot' | 'reconstructed' | 'rest';
+
+export interface DailyFairMeterPoint {
+  dateKey: string; // YYYY-MM-DD in Europe/Rome
+  score: number | null; // 0..100 integer; null only for intermediate rest days
+  weightedPoints: number;
+  source: DailyFairMeterSource;
+  isToday: boolean;
+  eventCount: number;
+}
+
+export interface DailyFairMeterMetrics {
+  dateKey: string;
+  score: number; // 0..100 integer
+  weightedPoints: number;
+  eventCount: number;
+}
+
 export type WellnessTileKey = 'prioritizing' | 'simplified' | 'leaks' | 'fulfillment';
 export type CompletedSource = 'Tasks' | 'Wellness_Log' | 'Merged';
 
@@ -322,6 +339,7 @@ export interface CompletedHistoryItem {
   titlePt?: string;
   completedAt: string;
   completedAtMs: number;
+  dateKey?: string; // YYYY-MM-DD in Europe/Rome
   hasExplicitTime: boolean;
   qualTag?: string;
   impactPoints?: number;
@@ -361,6 +379,7 @@ export type SheetActionType =
   | 'ACTIVATE_WAITING_TASK'
   | 'UPDATE_AUTOPILOT'
   | 'LOG_WELLNESS'
+  | 'UPSERT_DAILY_FAIR_METER'
   | 'SIMPLIFY_PROJECT'
   | 'ACTIVATE_PROJECT';
 

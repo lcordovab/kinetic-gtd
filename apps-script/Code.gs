@@ -22,6 +22,7 @@
 
 var SYNC_TOKEN = "YOUR_SECURE_TOKEN_HERE";
 var FOLLOWUP_WINDOW_MS = 72 * 60 * 60 * 1000;
+var ROME_TZ = "Europe/Rome";
 
 function jsonResponse(payload) {
   return ContentService.createTextOutput(JSON.stringify(payload))
@@ -30,20 +31,24 @@ function jsonResponse(payload) {
 
 function formatDateOnly(val, tz) {
   if (val === null || val === undefined || val === "") return "";
+  var effectiveTz = tz || ROME_TZ;
   if (val instanceof Date) {
-    return Utilities.formatDate(val, tz || "UTC", "yyyy-MM-dd");
+    return Utilities.formatDate(val, effectiveTz, "yyyy-MM-dd");
   }
   var s = String(val).trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
   var parsed = Date.parse(s);
   if (!isNaN(parsed)) {
-    return Utilities.formatDate(new Date(parsed), tz || "UTC", "yyyy-MM-dd");
+    return Utilities.formatDate(new Date(parsed), effectiveTz, "yyyy-MM-dd");
   }
   return s;
 }
 
 function normalizeCellValue(val, headerName, tz) {
   var h = String(headerName || "").trim().toLowerCase();
+  if (h === "date") {
+    return formatDateOnly(val, ROME_TZ);
+  }
   if (h === "wait_until_date" || h === "next_due_date") {
     return formatDateOnly(val, tz);
   }
@@ -907,16 +912,112 @@ function doPost(e) {
 
     if (action === "LOG_WELLNESS") {
       var wSheet = ss.getSheetByName("Wellness_Log");
-      wSheet.appendRow([
-        data.date || nowIso.split("T")[0],
+      var logDate = formatDateOnly(data.date || new Date(), ROME_TZ);
+      var logRow = [
+        logDate,
         data.week_label || "W-ACTUAL",
         data.task_id || "MANUAL",
         data.action_type || "REST",
         data.qual_tag || "Peace Protected",
-        data.impact_points || 1,
+        data.impact_points !== undefined && data.impact_points !== "" ? data.impact_points : 1,
         data.notes || ""
-      ]);
-      return jsonResponse({ status: "success" });
+      ];
+      wSheet.appendRow(logRow);
+      var wHeaders = wSheet.getRange(1, 1, 1, Math.max(1, wSheet.getLastColumn())).getValues()[0];
+      var wDateCol = getHeaderIndex(wHeaders, "date");
+      setDateOnlyCell(wSheet, wSheet.getLastRow(), wDateCol !== -1 ? wDateCol + 1 : 1, logDate);
+      return jsonResponse({ status: "success", date: logDate });
+    }
+
+    if (action === "UPSERT_DAILY_FAIR_METER") {
+      var fmSheet = ss.getSheetByName("Wellness_Log");
+      if (!fmSheet) {
+        return jsonResponse({ status: "error", message: "Missing Wellness_Log sheet." });
+      }
+      var targetFmDate = formatDateOnly(data.date || new Date(), ROME_TZ);
+      var rawFmScore = Number(data.impact_points);
+      var fmScore = isFinite(rawFmScore) ? Math.max(0, Math.min(100, Math.round(rawFmScore))) : 0;
+      var fmWeekLabel = String(data.week_label || "W-ACTUAL").trim();
+      var fmNotes = String(data.notes || "").trim();
+
+      var fmData = fmSheet.getDataRange().getValues();
+      var fmHeaders = fmData.length > 0 ? fmData[0] : [];
+      var fmDateCol = getHeaderIndex(fmHeaders, "date");
+      var fmWeekCol = getHeaderIndex(fmHeaders, "week_label");
+      var fmTaskCol = getHeaderIndex(fmHeaders, "task_id");
+      var fmActionCol = getHeaderIndex(fmHeaders, "action_type");
+      var fmTagCol = getHeaderIndex(fmHeaders, "qual_tag");
+      var fmPointsCol = getHeaderIndex(fmHeaders, "impact_points");
+      var fmNotesCol = getHeaderIndex(fmHeaders, "notes");
+
+      if (fmDateCol === -1) fmDateCol = 0;
+      if (fmWeekCol === -1) fmWeekCol = 1;
+      if (fmTaskCol === -1) fmTaskCol = 2;
+      if (fmActionCol === -1) fmActionCol = 3;
+      if (fmTagCol === -1) fmTagCol = 4;
+      if (fmPointsCol === -1) fmPointsCol = 5;
+      if (fmNotesCol === -1) fmNotesCol = 6;
+
+      var matchedFmRow = -1;
+      for (var fr = 1; fr < fmData.length; fr++) {
+        var rowAction = String(fmData[fr][fmActionCol] || "").trim().toUpperCase();
+        if (rowAction !== "FAIR_METER_DAY") continue;
+        var rowDateStr = formatDateOnly(fmData[fr][fmDateCol], ROME_TZ);
+        if (rowDateStr === targetFmDate) {
+          matchedFmRow = fr;
+          break;
+        }
+      }
+
+      if (matchedFmRow !== -1) {
+        var rowNum = matchedFmRow + 1;
+        setDateOnlyCell(fmSheet, rowNum, fmDateCol + 1, targetFmDate);
+        if (fmWeekLabel) {
+          fmSheet.getRange(rowNum, fmWeekCol + 1).setValue(fmWeekLabel);
+        }
+        fmSheet.getRange(rowNum, fmTaskCol + 1).setValue("DAILY_METER");
+        fmSheet.getRange(rowNum, fmActionCol + 1).setValue("FAIR_METER_DAY");
+        fmSheet.getRange(rowNum, fmTagCol + 1).setValue("Daily Meter");
+        fmSheet.getRange(rowNum, fmPointsCol + 1).setValue(fmScore);
+        if (data.notes !== undefined) {
+          fmSheet.getRange(rowNum, fmNotesCol + 1).setValue(fmNotes);
+        }
+        return jsonResponse({
+          status: "success",
+          date: targetFmDate,
+          impact_points: fmScore,
+          updated: true
+        });
+      }
+
+      var maxCol = Math.max(
+        fmHeaders.length,
+        fmDateCol + 1,
+        fmWeekCol + 1,
+        fmTaskCol + 1,
+        fmActionCol + 1,
+        fmTagCol + 1,
+        fmPointsCol + 1,
+        fmNotesCol + 1
+      );
+      var newFmRow = new Array(maxCol);
+      for (var fc = 0; fc < maxCol; fc++) newFmRow[fc] = "";
+      newFmRow[fmDateCol] = targetFmDate;
+      newFmRow[fmWeekCol] = fmWeekLabel;
+      newFmRow[fmTaskCol] = "DAILY_METER";
+      newFmRow[fmActionCol] = "FAIR_METER_DAY";
+      newFmRow[fmTagCol] = "Daily Meter";
+      newFmRow[fmPointsCol] = fmScore;
+      newFmRow[fmNotesCol] = fmNotes;
+      fmSheet.appendRow(newFmRow);
+      setDateOnlyCell(fmSheet, fmSheet.getLastRow(), fmDateCol + 1, targetFmDate);
+
+      return jsonResponse({
+        status: "success",
+        date: targetFmDate,
+        impact_points: fmScore,
+        updated: false
+      });
     }
 
     if (action === "SIMPLIFY_PROJECT") {

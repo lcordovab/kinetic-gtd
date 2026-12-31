@@ -14,7 +14,12 @@ import type {
   Lang,
 } from '../types/gtd';
 import { useI18n } from '../lib/i18n';
-import { getCompletedDisplayTitle } from '../lib/sheetsApi';
+import {
+  ROME_TIMEZONE,
+  diffDateKeys,
+  getCompletedDisplayTitle,
+  getRomeDateKey,
+} from '../lib/sheetsApi';
 
 interface CompletedDrawerProps {
   open: boolean;
@@ -73,66 +78,63 @@ function formatCompletedTimestamp(
   const ms = item.completedAtMs;
   if (!ms || ms <= 0) return t('completed.timeUnknown');
 
-  const nowDate = new Date(nowMs);
-  const startOfTodayMs = new Date(
-    nowDate.getFullYear(),
-    nowDate.getMonth(),
-    nowDate.getDate(),
-  ).getTime();
-  const startOfYesterdayMs = startOfTodayMs - 86_400_000;
+  const todayKey = getRomeDateKey(nowMs);
+  const itemKey = item.dateKey || getRomeDateKey(ms);
+  const diffDays = itemKey && todayKey ? diffDateKeys(todayKey, itemKey) : 0;
   const date = new Date(ms);
 
   if (item.hasExplicitTime) {
     const diffMs = Math.max(0, nowMs - ms);
-    if (ms >= startOfTodayMs) {
+    if (diffDays === 0) {
       if (diffMs < 60_000) return t('completed.timeJustNow');
       if (diffMs < 3_600_000) {
         return t('completed.timeMinsAgo', { n: Math.max(1, Math.floor(diffMs / 60_000)) });
       }
       return t('completed.timeHoursAgo', { n: Math.max(1, Math.floor(diffMs / 3_600_000)) });
     }
-    if (ms >= startOfYesterdayMs) {
+    if (diffDays === 1) {
       try {
         const timeStr = new Intl.DateTimeFormat(DATE_LOCALE_MAP[lang], {
           hour: '2-digit',
           minute: '2-digit',
+          timeZone: ROME_TIMEZONE,
         }).format(date);
         return `${t('completed.timeYesterday')} · ${timeStr}`;
       } catch {
         return t('completed.timeYesterday');
       }
     }
-    const sameYear = date.getFullYear() === nowDate.getFullYear();
+    const sameYear = itemKey.slice(0, 4) === todayKey.slice(0, 4);
     try {
       return new Intl.DateTimeFormat(DATE_LOCALE_MAP[lang], {
         month: 'short',
         day: 'numeric',
         hour: '2-digit',
         minute: '2-digit',
+        timeZone: ROME_TIMEZONE,
         ...(sameYear ? {} : { year: '2-digit' }),
       }).format(date);
     } catch {
-      return date.toISOString().split('T')[0];
+      return itemKey || date.toISOString().split('T')[0];
     }
   }
 
   // Date-only entries
-  if (ms >= startOfTodayMs) return t('completed.timeToday');
-  if (ms >= startOfYesterdayMs) return t('completed.timeYesterday');
-  const itemDayMs = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-  const diffDays = Math.round((startOfTodayMs - itemDayMs) / 86_400_000);
+  if (diffDays === 0) return t('completed.timeToday');
+  if (diffDays === 1) return t('completed.timeYesterday');
   if (diffDays > 1 && diffDays < 7) {
     return t('completed.timeDaysAgo', { n: diffDays });
   }
-  const sameYear = date.getFullYear() === nowDate.getFullYear();
+  const sameYear = itemKey.slice(0, 4) === todayKey.slice(0, 4);
   try {
     return new Intl.DateTimeFormat(DATE_LOCALE_MAP[lang], {
       month: 'short',
       day: 'numeric',
+      timeZone: ROME_TIMEZONE,
       ...(sameYear ? {} : { year: '2-digit' }),
     }).format(date);
   } catch {
-    return date.toISOString().split('T')[0];
+    return itemKey || date.toISOString().split('T')[0];
   }
 }
 

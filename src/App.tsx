@@ -10,7 +10,6 @@ import type {
   Lang,
   LocalPrefs,
   ProjectItem,
-  QueuedMutation,
   SheetActionType,
   SyncState,
   TabId,
@@ -32,17 +31,23 @@ import {
 import {
   FOLLOWUP_WINDOW_MS,
   buildUpdateAutopilotPayload,
+  buildDailyFairMeterSeries,
+  buildUpsertDailyFairMeterPayload,
   computeDueAutopilotCompletion,
+  computeTodayFairMeter,
+  enqueueMutation,
+  extractDailyFairMeterSnapshots,
   extractTaskWaitingMetadata,
   fetchLiveSnapshot,
   flushQueue,
-  formatLocalDateStr,
   getActionableWaitingCounts,
   getActiveBrainParkItems,
   getActiveWaitingItems,
+  getAutopilotTitle,
   getCompletedHistory,
   getProjectTitle,
-  getAutopilotTitle,
+  getRomeDateKey,
+  getRomeIsoWeekLabel,
   getWaitingDisplaySubject,
   hasAutopilotLogForDay,
   hasSimplifyLogForDay,
@@ -59,6 +64,7 @@ import {
   serializeKitJson,
   shouldDebounceWellnessLog,
   sortBrainParkNewestFirst,
+  upsertDailyFairMeterInLog,
 } from './lib/sheetsApi';
 import { createDemoSnapshot } from './data/demoData';
 import { UnlockVault } from './components/UnlockVault';
@@ -76,15 +82,6 @@ import { ExecuteNowView } from './views/ExecuteNowView';
 import { GatekeeperView } from './views/GatekeeperView';
 import { AutopilotView } from './views/AutopilotView';
 import { FocusCalmView } from './views/FocusCalmView';
-
-function getIsoWeekLabel(d: Date): string {
-  const tmp = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-  const day = tmp.getUTCDay() || 7;
-  tmp.setUTCDate(tmp.getUTCDate() + 4 - day);
-  const yearStart = new Date(Date.UTC(tmp.getUTCFullYear(), 0, 1));
-  const weekNo = Math.ceil(((tmp.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
-  return `${tmp.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
-}
 
 const CockpitShell: React.FC<{
   prefs: LocalPrefs;
@@ -109,7 +106,6 @@ const CockpitShell: React.FC<{
   const [waitingTab, setWaitingTab] = useState<WaitingType>('FOLLOW_UP');
   const [waitingTabSeq, setWaitingTabSeq] = useState(0);
   const [completedOpen, setCompletedOpen] = useState(false);
-  const [wellnessWindow, setWellnessWindow] = useState<CompletedWindow>('today');
   const [completedWindow, setCompletedWindow] = useState<CompletedWindow>('today');
   const [activeTileDrawer, setActiveTileDrawer] = useState<WellnessTileKey | null>(null);
   const [windowResetSeq, setWindowResetSeq] = useState(0);
@@ -120,42 +116,67 @@ const CockpitShell: React.FC<{
   const toastTimerRef = useRef<number | null>(null);
   const recentWellnessLogRef = useRef<Map<string, number>>(new Map());
   const recentDailyLogKeysRef = useRef<Set<string>>(new Set());
+  const lastRomeDayRef = useRef<string>(getRomeDateKey(Date.now()));
+  const lastUpsertedMeterRef = useRef<string | null>(null);
 
   const resetToToday = useCallback(() => {
-    setWellnessWindow('today');
+    const now = Date.now();
+    lastRomeDayRef.current = getRomeDateKey(now);
     setCompletedWindow('today');
     setWindowResetSeq((n) => n + 1);
-    setNowMs(Date.now());
+    setNowMs(now);
+  }, []);
+
+  const checkSolarDayRollover = useCallback((forceResetWindow = false) => {
+    const now = Date.now();
+    const nextDay = getRomeDateKey(now);
+    setNowMs(now);
+    if (nextDay !== lastRomeDayRef.current) {
+      lastRomeDayRef.current = nextDay;
+      recentDailyLogKeysRef.current.clear();
+      lastUpsertedMeterRef.current = null;
+      setCompletedWindow('today');
+      setWindowResetSeq((n) => n + 1);
+      return;
+    }
+    if (forceResetWindow) {
+      setCompletedWindow('today');
+      setWindowResetSeq((n) => n + 1);
+    }
   }, []);
 
   useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    const id = window.setInterval(() => checkSolarDayRollover(false), 60_000);
     return () => window.clearInterval(id);
-  }, []);
+  }, [checkSolarDayRollover]);
 
-  // Always reopen on Today when the PWA returns from background or bfcache.
+  // Flip solar day immediately past 00:00 Europe/Rome and reopen on Today on resume/focus/bfcache.
   useEffect(() => {
     let wasHidden = document.visibilityState === 'hidden';
     const onVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
         wasHidden = true;
-      } else if (document.visibilityState === 'visible' && wasHidden) {
+      } else if (document.visibilityState === 'visible') {
+        const returningFromHidden = wasHidden;
         wasHidden = false;
-        resetToToday();
+        checkSolarDayRollover(returningFromHidden);
       }
+    };
+    const onFocus = () => {
+      checkSolarDayRollover(false);
     };
     const onPageShow = (event: PageTransitionEvent) => {
-      if (event.persisted) {
-        resetToToday();
-      }
+      checkSolarDayRollover(event.persisted);
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('focus', onFocus);
     window.addEventListener('pageshow', onPageShow);
     return () => {
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('focus', onFocus);
       window.removeEventListener('pageshow', onPageShow);
     };
-  }, [resetToToday]);
+  }, [checkSolarDayRollover]);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -207,10 +228,12 @@ const CockpitShell: React.FC<{
       if (!creds || demoMode) return;
       const ok = await postMutation(creds, action, payload);
       if (!ok) {
-        const next: QueuedMutation[] = [
-          ...loadQueue(),
-          { id: `${Date.now()}-${Math.random()}`, action, payload, createdAt: new Date().toISOString() },
-        ];
+        const next = enqueueMutation(loadQueue(), {
+          id: `${Date.now()}-${Math.random()}`,
+          action,
+          payload,
+          createdAt: new Date().toISOString(),
+        });
         saveQueue(next);
         setQueuedCount(next.length);
         setSyncState('offline');
@@ -238,6 +261,7 @@ const CockpitShell: React.FC<{
     skipVerify = false,
   ): Promise<'ok' | 'unauthorized' | 'network'> => {
     if (skipVerify) {
+      lastUpsertedMeterRef.current = null;
       saveVaultCreds(newCreds);
       setCreds(newCreds);
       setDemoMode(false);
@@ -250,6 +274,7 @@ const CockpitShell: React.FC<{
     const res = await fetchLiveSnapshot(newCreds);
     if (res.error === 'unauthorized') return 'unauthorized';
     if (res.error === 'network') return 'network';
+    lastUpsertedMeterRef.current = null;
     saveVaultCreds(newCreds);
     setCreds(newCreds);
     setDemoMode(false);
@@ -263,6 +288,7 @@ const CockpitShell: React.FC<{
   const handleStartDemo = () => {
     recentWellnessLogRef.current.clear();
     recentDailyLogKeysRef.current.clear();
+    lastUpsertedMeterRef.current = null;
     setDemoMode(true);
     setSnapshot(createDemoSnapshot());
     setSyncState('demo');
@@ -276,6 +302,7 @@ const CockpitShell: React.FC<{
   const handleLockClear = () => {
     recentWellnessLogRef.current.clear();
     recentDailyLogKeysRef.current.clear();
+    lastUpsertedMeterRef.current = null;
     clearVaultDevice();
     setCreds(null);
     setDemoMode(false);
@@ -294,12 +321,12 @@ const CockpitShell: React.FC<{
 
   const handleLogWellness = useCallback(
     (actionType: string, qualTag: string, pts: number, notes: string, taskId = 'MANUAL'): boolean => {
-      const now = new Date();
-      if (shouldDebounceWellnessLog(recentWellnessLogRef.current, actionType, notes, now.getTime())) {
+      const now = Date.now();
+      if (shouldDebounceWellnessLog(recentWellnessLogRef.current, actionType, notes, now)) {
         return false;
       }
-      const dateStr = formatLocalDateStr(now);
-      const weekLabel = getIsoWeekLabel(now);
+      const dateStr = getRomeDateKey(now);
+      const weekLabel = getRomeIsoWeekLabel(now);
       commitSnapshot((prev) => ({
         ...prev,
         wellnessLog: [
@@ -724,7 +751,7 @@ const CockpitShell: React.FC<{
       status: 'SIMPLIFIED',
     });
 
-    const todayStr = formatLocalDateStr(new Date());
+    const todayStr = getRomeDateKey(nowMs);
     const note = `${getProjectTitle(project, 'EN')} → 1 Task`;
     const idDayKey = `simplify:id:${todayStr}::${project.code.trim().toLowerCase()}`;
     const noteDayKey = `simplify:note:${todayStr}::${normalizeSimplifyNote(note)}`;
@@ -764,7 +791,7 @@ const CockpitShell: React.FC<{
     void mutate('UPDATE_AUTOPILOT', { id: item.id, status_value: nextStatus });
 
     if (isDailyCareAutopilotItem(item) && isAutopilotTargetReached(nextStatus, item.target_value)) {
-      const todayStr = formatLocalDateStr(new Date());
+      const todayStr = getRomeDateKey(nowMs);
       const apKey = `autopilot:${todayStr}::${item.id.trim().toLowerCase()}`;
       if (
         !recentDailyLogKeysRef.current.has(apKey) &&
@@ -785,7 +812,7 @@ const CockpitShell: React.FC<{
     }));
     void mutate('UPDATE_AUTOPILOT', buildUpdateAutopilotPayload(item.id, patch));
 
-    const todayStr = formatLocalDateStr(new Date(nowMs));
+    const todayStr = getRomeDateKey(nowMs);
     const apKey = `autopilot:${todayStr}::${item.id.trim().toLowerCase()}`;
     if (
       !recentDailyLogKeysRef.current.has(apKey) &&
@@ -902,12 +929,46 @@ const CockpitShell: React.FC<{
     () => getCompletedHistory(activeSnap, nowMs),
     [activeSnap, nowMs],
   );
-  const activeWindowCompletedCount =
-    wellnessWindow === 'today'
-      ? completedHistory.windowToday.length
-      : wellnessWindow === '7d'
-        ? completedHistory.window7d.length
-        : completedHistory.window30d.length;
+  const liveFairMeter = useMemo(
+    () => computeTodayFairMeter(activeSnap, completedHistory, prefs.fairMeterWeights, nowMs),
+    [activeSnap, completedHistory, prefs.fairMeterWeights, nowMs],
+  );
+  const dailyFairMeterSeries = useMemo(
+    () =>
+      buildDailyFairMeterSeries(
+        activeSnap,
+        completedHistory,
+        prefs.fairMeterWeights,
+        nowMs,
+        liveFairMeter,
+      ),
+    [activeSnap, completedHistory, prefs.fairMeterWeights, nowMs, liveFairMeter],
+  );
+
+  // Debounced auto-upsert of Today's FAIR_METER_DAY snapshot whenever live score changes.
+  useEffect(() => {
+    if (!snapshot) return;
+    const { dateKey, score } = liveFairMeter;
+    if (!dateKey) return;
+    const existingSaved = extractDailyFairMeterSnapshots(snapshot.wellnessLog).get(dateKey);
+    if (existingSaved === score) return;
+    if (existingSaved === undefined && score === 0) return;
+
+    const sig = `${dateKey}:${score}`;
+    if (lastUpsertedMeterRef.current === sig) return;
+
+    const timerId = window.setTimeout(() => {
+      const weekLabel = getRomeIsoWeekLabel(dateKey);
+      lastUpsertedMeterRef.current = sig;
+      commitSnapshot((prev) => ({
+        ...prev,
+        wellnessLog: upsertDailyFairMeterInLog(prev.wellnessLog, dateKey, score, weekLabel),
+      }));
+      void mutate('UPSERT_DAILY_FAIR_METER', buildUpsertDailyFairMeterPayload(dateKey, score, weekLabel));
+    }, 1000);
+
+    return () => window.clearTimeout(timerId);
+  }, [snapshot, liveFairMeter, commitSnapshot, mutate]);
 
   const handleLogRestAction = () => {
     const logged = handleLogWellness('REST', 'Peace Protected', 2, 'Zero-penalty rest');
@@ -979,10 +1040,10 @@ const CockpitShell: React.FC<{
             waiting={activeWaiting}
             rawEnergyPct={prefs.rawEnergyPct}
             weights={prefs.fairMeterWeights}
-            horizon={wellnessWindow}
+            liveFairMeter={liveFairMeter}
+            dailyFairMeterSeries={dailyFairMeterSeries}
             nowMs={nowMs}
-            completedCount={activeWindowCompletedCount}
-            onChangeHorizon={setWellnessWindow}
+            completedCount={completedHistory.windowToday.length}
             onOpenCompleted={(win) => {
               setCompletedWindow(win);
               setCompletedOpen(true);
@@ -1129,8 +1190,6 @@ const CockpitShell: React.FC<{
       {/* Wellness Tile Breakdown Drawer */}
       <WellnessTileDrawer
         tile={activeTileDrawer}
-        initialWindow={wellnessWindow}
-        resetSeq={windowResetSeq}
         snapshot={activeSnap}
         completedHistory={completedHistory}
         waiting={activeWaiting}

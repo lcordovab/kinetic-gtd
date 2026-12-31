@@ -8,8 +8,11 @@ import type {
   CompletedHistoryItem,
   CompletedWindow,
   ConfigRadarItem,
+  DailyFairMeterMetrics,
+  DailyFairMeterPoint,
   DraftCreatedFlag,
   EnergyLevel,
+  FairMeterWeights,
   GmailReplyItem,
   GroupedCompletedHistory,
   KineticSnapshot,
@@ -1166,6 +1169,145 @@ export function partitionPriceWatchItems(items: PriceWatchItem[]): {
   return { activeWatchers, pendingSetup };
 }
 
+export const ROME_TIMEZONE = 'Europe/Rome';
+export const FAIR_METER_DAY_ACTION = 'FAIR_METER_DAY';
+export const FAIR_METER_DAY_TASK_ID = 'DAILY_METER';
+export const FAIR_METER_DAY_QUAL_TAG = 'Daily Meter';
+export const DAILY_FAIR_METER_TARGET_PTS = 10;
+
+const ROME_DATE_KEY_FORMATTER = new Intl.DateTimeFormat('en-CA', {
+  timeZone: ROME_TIMEZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+const ROME_HOUR_FORMATTER = new Intl.DateTimeFormat('en-GB', {
+  timeZone: ROME_TIMEZONE,
+  hour: '2-digit',
+  hour12: false,
+});
+
+const DAILY_METER_SHORT_LOCALE_MAP: Record<Lang, string> = {
+  EN: 'en-GB',
+  IT: 'it-IT',
+  ES: 'es-ES',
+  PT: 'pt-BR',
+};
+
+export function getRomeDateKey(input?: Date | number | string): string {
+  if (input === undefined) {
+    return ROME_DATE_KEY_FORMATTER.format(new Date());
+  }
+  if (typeof input === 'string') {
+    const cleaned = input.trim();
+    if (!cleaned) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(cleaned)) return cleaned;
+    const parsedMs = parseTimestampMs(cleaned);
+    if (parsedMs <= 0) return '';
+    return ROME_DATE_KEY_FORMATTER.format(new Date(parsedMs));
+  }
+  if (typeof input === 'number') {
+    if (!Number.isFinite(input) || input <= 0) return '';
+    return ROME_DATE_KEY_FORMATTER.format(new Date(input));
+  }
+  if (Number.isNaN(input.getTime())) return '';
+  return ROME_DATE_KEY_FORMATTER.format(input);
+}
+
+export function addDaysToDateKey(dateKey: string, deltaDays: number): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(cleanStr(dateKey));
+  if (!m) return '';
+  const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + Math.round(deltaDays)));
+  if (Number.isNaN(dt.getTime())) return '';
+  const y = dt.getUTCFullYear();
+  const mo = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(dt.getUTCDate()).padStart(2, '0');
+  return `${y}-${mo}-${d}`;
+}
+
+export function diffDateKeys(laterKey: string, earlierKey: string): number {
+  const lm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(cleanStr(laterKey));
+  const em = /^(\d{4})-(\d{2})-(\d{2})$/.exec(cleanStr(earlierKey));
+  if (!lm || !em) return 0;
+  const laterUtc = Date.UTC(Number(lm[1]), Number(lm[2]) - 1, Number(lm[3]));
+  const earlierUtc = Date.UTC(Number(em[1]), Number(em[2]) - 1, Number(em[3]));
+  return Math.round((laterUtc - earlierUtc) / 86_400_000);
+}
+
+export function getRomeIsoWeekLabel(input?: Date | number | string): string {
+  const dateKey = getRomeDateKey(input) || getRomeDateKey();
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+  if (!m) return '';
+  const tmp = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  const day = tmp.getUTCDay() || 7;
+  tmp.setUTCDate(tmp.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(tmp.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil(((tmp.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7);
+  return `${tmp.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
+export function romeDateKeyToMidnightMs(dateKey: string): number {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(cleanStr(dateKey));
+  if (!m) return 0;
+  const utcMidnight = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 0, 0, 0, 0);
+  const romeHour = Number(ROME_HOUR_FORMATTER.format(new Date(utcMidnight))) % 24;
+  return utcMidnight - romeHour * 3_600_000;
+}
+
+export function isRomeHolidayToday(holidayDatesCsv: string, nowMs: number = Date.now()): boolean {
+  const todayKey = getRomeDateKey(nowMs);
+  if (!todayKey) return false;
+  const md = todayKey.slice(5);
+  return holidayDatesCsv
+    .split(',')
+    .map((s) => s.trim())
+    .includes(md);
+}
+
+export function formatDailyMeterDateLabel(
+  dateKey: string,
+  lang: Lang,
+  isToday: boolean,
+  todayLabel: string,
+): string {
+  if (isToday) return todayLabel;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(cleanStr(dateKey));
+  if (!m) return dateKey;
+  const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0, 0));
+  if (Number.isNaN(dt.getTime())) return dateKey;
+  try {
+    const raw = new Intl.DateTimeFormat(DAILY_METER_SHORT_LOCALE_MAP[lang], {
+      day: 'numeric',
+      month: 'short',
+      timeZone: 'UTC',
+    }).format(dt);
+    if (lang === 'PT') {
+      return raw.replace(/\s+de\s+/i, ' ').replace(/\.$/, '');
+    }
+    return raw;
+  } catch {
+    return `${m[3]}/${m[2]}`;
+  }
+}
+
+export function isFairMeterDayEntry(
+  entry: Pick<WellnessLogItem, 'action_type'> & Partial<Pick<WellnessLogItem, 'task_id'>>,
+): boolean {
+  const action = String(entry.action_type ?? '').trim().toUpperCase();
+  if (action === FAIR_METER_DAY_ACTION) return true;
+  const taskId = String(entry.task_id ?? '').trim().toUpperCase();
+  return taskId === FAIR_METER_DAY_TASK_ID && action.startsWith('FAIR_METER');
+}
+
+export function isSyntheticSeedTaskId(taskId?: string): boolean {
+  return /^sys_/i.test(cleanStr(taskId));
+}
+
+export function isSyntheticSeedEntry(entry: Partial<Pick<WellnessLogItem, 'task_id'>>): boolean {
+  return isSyntheticSeedTaskId(entry.task_id);
+}
+
 const WELLNESS_COMPLETION_ACTIONS = new Set([
   'COMPLETION',
   'COMPLETE',
@@ -1176,8 +1318,9 @@ const WELLNESS_COMPLETION_ACTIONS = new Set([
 ]);
 
 export function isWellnessCompletionEntry(
-  entry: Pick<WellnessLogItem, 'action_type'>,
+  entry: Pick<WellnessLogItem, 'action_type'> & Partial<Pick<WellnessLogItem, 'task_id'>>,
 ): boolean {
+  if (isFairMeterDayEntry(entry)) return false;
   return WELLNESS_COMPLETION_ACTIONS.has(String(entry.action_type ?? '').trim().toUpperCase());
 }
 
@@ -1188,8 +1331,9 @@ const WELLNESS_SIMPLIFICATION_ACTIONS = new Set([
 ]);
 
 export function isWellnessSimplificationEntry(
-  entry: Pick<WellnessLogItem, 'action_type'>,
+  entry: Pick<WellnessLogItem, 'action_type'> & Partial<Pick<WellnessLogItem, 'task_id'>>,
 ): boolean {
+  if (isFairMeterDayEntry(entry)) return false;
   return WELLNESS_SIMPLIFICATION_ACTIONS.has(String(entry.action_type ?? '').trim().toUpperCase());
 }
 
@@ -1199,15 +1343,20 @@ const WELLNESS_AUTOPILOT_ACTIONS = new Set([
 ]);
 
 export function isWellnessAutopilotEntry(
-  entry: Pick<WellnessLogItem, 'action_type'>,
+  entry: Pick<WellnessLogItem, 'action_type'> & Partial<Pick<WellnessLogItem, 'task_id'>>,
 ): boolean {
+  if (isFairMeterDayEntry(entry)) return false;
   return WELLNESS_AUTOPILOT_ACTIONS.has(String(entry.action_type ?? '').trim().toUpperCase());
 }
 
 export function isWellnessFulfillmentEntry(
-  entry: Pick<WellnessLogItem, 'action_type' | 'qual_tag'>,
+  entry: Pick<WellnessLogItem, 'action_type' | 'qual_tag'> & Partial<Pick<WellnessLogItem, 'task_id'>>,
 ): boolean {
-  if (isWellnessCompletionEntry(entry) || isWellnessSimplificationEntry(entry)) {
+  if (
+    isFairMeterDayEntry(entry) ||
+    isWellnessCompletionEntry(entry) ||
+    isWellnessSimplificationEntry(entry)
+  ) {
     return false;
   }
   const action = String(entry.action_type ?? '').trim().toUpperCase();
@@ -1224,8 +1373,12 @@ export function isWellnessFulfillmentEntry(
 }
 
 export function isWellnessEnergyEntry(
-  entry: Pick<WellnessLogItem, 'qual_tag'>,
+  entry: Pick<WellnessLogItem, 'qual_tag'> &
+    Partial<Pick<WellnessLogItem, 'action_type' | 'task_id'>>,
 ): boolean {
+  if (entry.action_type !== undefined && isFairMeterDayEntry({ action_type: entry.action_type, task_id: entry.task_id })) {
+    return false;
+  }
   return String(entry.qual_tag ?? '').trim().toLowerCase().includes('energy');
 }
 
@@ -1237,11 +1390,7 @@ export function formatLocalDateStr(d: Date = new Date()): string {
 }
 
 export function getWellnessEntryLocalDateStr(dateStr: string): string {
-  const cleaned = String(dateStr ?? '').trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(cleaned)) return cleaned;
-  const parsed = parseCompletedTimestamp(cleaned);
-  if (parsed.ms > 0) return formatLocalDateStr(new Date(parsed.ms));
-  return '';
+  return getRomeDateKey(dateStr);
 }
 
 export function normalizeSimplifyNote(notes: string): string {
@@ -1265,7 +1414,7 @@ export function hasSimplifyLogForDay(
   notes: string,
   localDateStr: string,
 ): boolean {
-  const targetDay = cleanStr(localDateStr);
+  const targetDay = getRomeDateKey(localDateStr);
   if (!targetDay) return false;
   const normCode = isRealRefId(projectCode) ? cleanStr(projectCode).toLowerCase() : '';
   const normNote = normalizeSimplifyNote(notes);
@@ -1273,7 +1422,7 @@ export function hasSimplifyLogForDay(
 
   return (log ?? []).some((entry) => {
     if (!isWellnessSimplificationEntry(entry)) return false;
-    if (getWellnessEntryLocalDateStr(entry.date) !== targetDay) return false;
+    if (getRomeDateKey(entry.date) !== targetDay) return false;
     const entryCode = isRealRefId(entry.task_id) ? cleanStr(entry.task_id).toLowerCase() : '';
     if (normCode && entryCode && entryCode === normCode) return true;
     const entryNote = normalizeSimplifyNote(entry.notes);
@@ -1287,19 +1436,20 @@ export function hasAutopilotLogForDay(
   autopilotId: string,
   localDateStr: string,
 ): boolean {
-  const targetDay = cleanStr(localDateStr);
+  const targetDay = getRomeDateKey(localDateStr);
   const normId = isRealRefId(autopilotId) ? cleanStr(autopilotId).toLowerCase() : '';
   if (!targetDay || !normId) return false;
 
   return (log ?? []).some((entry) => {
     if (!isWellnessAutopilotEntry(entry)) return false;
-    if (getWellnessEntryLocalDateStr(entry.date) !== targetDay) return false;
+    if (getRomeDateKey(entry.date) !== targetDay) return false;
     return cleanStr(entry.task_id).toLowerCase() === normId;
   });
 }
 
 export function dedupeWellnessLog(log: WellnessLogItem[]): WellnessLogItem[] {
   const sorted = (log ?? [])
+    .filter((entry) => !isFairMeterDayEntry(entry))
     .map((entry, idx) => ({ entry, idx, parsed: parseCompletedTimestamp(entry.date) }))
     .sort((a, b) => {
       if (b.parsed.ms !== a.parsed.ms) return b.parsed.ms - a.parsed.ms;
@@ -1311,7 +1461,7 @@ export function dedupeWellnessLog(log: WellnessLogItem[]): WellnessLogItem[] {
   const result: WellnessLogItem[] = [];
 
   for (const { entry } of sorted) {
-    const dayKey = getWellnessEntryLocalDateStr(entry.date) || 'unknown';
+    const dayKey = getRomeDateKey(entry.date) || 'unknown';
 
     if (isWellnessSimplificationEntry(entry)) {
       const idKey = isRealRefId(entry.task_id)
@@ -1381,24 +1531,31 @@ export function shouldDebounceWellnessLog(
   return false;
 }
 
+export function isDateKeyInWindow(
+  dateKey: string,
+  window: CompletedWindow,
+  nowMs: number = Date.now(),
+): boolean {
+  const todayKey = getRomeDateKey(nowMs);
+  if (!todayKey) return false;
+  if (window === 'today') {
+    return Boolean(dateKey) && dateKey === todayKey;
+  }
+  if (window === '7d') {
+    const cutoff7dKey = addDaysToDateKey(todayKey, -7);
+    return Boolean(dateKey) && dateKey >= cutoff7dKey && dateKey <= todayKey;
+  }
+  const cutoff30dKey = addDaysToDateKey(todayKey, -30);
+  return !dateKey || (dateKey >= cutoff30dKey && dateKey <= todayKey);
+}
+
 export function isTimestampInWindow(
   ms: number,
   window: CompletedWindow,
   nowMs: number = Date.now(),
 ): boolean {
-  const nowDate = new Date(nowMs);
-  const startOfTodayMs = new Date(
-    nowDate.getFullYear(),
-    nowDate.getMonth(),
-    nowDate.getDate(),
-  ).getTime();
-  if (window === 'today') {
-    return ms >= startOfTodayMs;
-  }
-  if (window === '7d') {
-    return ms >= startOfTodayMs - 7 * 86_400_000;
-  }
-  return ms >= startOfTodayMs - 30 * 86_400_000 || ms === 0;
+  const dateKey = ms > 0 ? getRomeDateKey(ms) : '';
+  return isDateKeyInWindow(dateKey, window, nowMs);
 }
 
 export function filterWellnessLogByWindow(
@@ -1407,8 +1564,8 @@ export function filterWellnessLogByWindow(
   nowMs: number = Date.now(),
 ): WellnessLogItem[] {
   const inWindow = (log ?? []).filter((entry) => {
-    const parsed = parseCompletedTimestamp(entry.date);
-    return isTimestampInWindow(parsed.ms, window, nowMs);
+    if (isFairMeterDayEntry(entry)) return false;
+    return isDateKeyInWindow(getRomeDateKey(entry.date), window, nowMs);
   });
   return dedupeWellnessLog(inWindow);
 }
@@ -1472,16 +1629,10 @@ export function parseCompletedTimestamp(ts: unknown): { ms: number; hasExplicitT
   const cleaned = String(ts ?? '').trim();
   if (!cleaned) return { ms: 0, hasExplicitTime: false };
 
-  // Parse YYYY-MM-DD as local midnight so date-only entries don't shift across timezones.
-  const dateOnlyMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(cleaned);
-  if (dateOnlyMatch) {
-    const year = Number(dateOnlyMatch[1]);
-    const month = Number(dateOnlyMatch[2]);
-    const day = Number(dateOnlyMatch[3]);
-    const localMs = new Date(year, month - 1, day, 0, 0, 0, 0).getTime();
-    return Number.isNaN(localMs)
-      ? { ms: 0, hasExplicitTime: false }
-      : { ms: localMs, hasExplicitTime: false };
+  // Parse YYYY-MM-DD as Europe/Rome solar-day midnight so date-only entries never drift across timezones.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(cleaned)) {
+    const romeMs = romeDateKeyToMidnightMs(cleaned);
+    return romeMs > 0 ? { ms: romeMs, hasExplicitTime: false } : { ms: 0, hasExplicitTime: false };
   }
 
   const parsedMs = parseTimestampMs(cleaned);
@@ -1521,6 +1672,7 @@ export function getCompletedHistory(
     if (!rawId) continue;
     const key = `task:${rawId.toLowerCase()}`;
     const parsed = parseCompletedTimestamp(tk.updated_at);
+    const dateKey = getRomeDateKey(tk.updated_at) || undefined;
     const projectCode =
       tk.project_code && tk.project_code.trim().toUpperCase() !== 'NONE'
         ? cleanStr(tk.project_code)
@@ -1537,6 +1689,7 @@ export function getCompletedHistory(
       titlePt: cleanStr(tk.title_pt) || undefined,
       completedAt: cleanStr(tk.updated_at),
       completedAtMs: parsed.ms,
+      dateKey,
       hasExplicitTime: parsed.hasExplicitTime,
       qualTag: cleanStr(tk.qual_tag) || undefined,
       projectCode,
@@ -1560,11 +1713,13 @@ export function getCompletedHistory(
 
   // 2. Collect Wellness_Log completion entries and merge matching DONE tasks.
   for (const entry of snapshot.wellnessLog ?? []) {
+    if (isFairMeterDayEntry(entry)) continue;
     if (!isWellnessCompletionEntry(entry)) continue;
     const rawTaskId = cleanStr(entry.task_id);
     const normTaskId = rawTaskId.toLowerCase();
     const isRealTaskId = Boolean(rawTaskId) && rawTaskId.toUpperCase() !== 'MANUAL';
     const parsed = parseCompletedTimestamp(entry.date);
+    const dateKey = getRomeDateKey(entry.date) || undefined;
     const points =
       Number.isFinite(entry.impact_points) && entry.impact_points > 0
         ? Math.round(entry.impact_points)
@@ -1600,9 +1755,12 @@ export function getCompletedHistory(
             ? {
                 completedAt: cleanStr(entry.date),
                 completedAtMs: parsed.ms,
+                dateKey,
                 hasExplicitTime: parsed.hasExplicitTime,
               }
-            : {}),
+            : {
+                dateKey: existing.dateKey || dateKey,
+              }),
         },
         order: Math.max(existingEntry.order, orderCounter),
       });
@@ -1638,6 +1796,7 @@ export function getCompletedHistory(
       titlePt: cleanStr(linkedTask?.title_pt) || undefined,
       completedAt: cleanStr(entry.date),
       completedAtMs: parsed.ms,
+      dateKey,
       hasExplicitTime: parsed.hasExplicitTime,
       qualTag: logQualTag || undefined,
       impactPoints: points,
@@ -1678,25 +1837,21 @@ export function getCompletedHistory(
     })
     .map((entry) => entry.item);
 
-  const nowDate = new Date(nowMs);
-  const startOfTodayMs = new Date(
-    nowDate.getFullYear(),
-    nowDate.getMonth(),
-    nowDate.getDate(),
-  ).getTime();
-  const cutoff7dMs = startOfTodayMs - 7 * 86_400_000;
-  const cutoff30dMs = startOfTodayMs - 30 * 86_400_000;
+  const todayKey = getRomeDateKey(nowMs);
+  const cutoff7dKey = addDaysToDateKey(todayKey, -7);
+  const cutoff30dKey = addDaysToDateKey(todayKey, -30);
 
   const today: CompletedHistoryItem[] = [];
   const earlier7d: CompletedHistoryItem[] = [];
   const earlier30d: CompletedHistoryItem[] = [];
 
   for (const item of all) {
-    if (item.completedAtMs >= startOfTodayMs) {
+    const itemDateKey = item.dateKey || (item.completedAtMs > 0 ? getRomeDateKey(item.completedAtMs) : '');
+    if (itemDateKey && itemDateKey === todayKey) {
       today.push(item);
-    } else if (item.completedAtMs >= cutoff7dMs) {
+    } else if (itemDateKey && itemDateKey >= cutoff7dKey && itemDateKey < todayKey) {
       earlier7d.push(item);
-    } else if (item.completedAtMs >= cutoff30dMs || item.completedAtMs === 0) {
+    } else if (!itemDateKey || (itemDateKey >= cutoff30dKey && itemDateKey < cutoff7dKey)) {
       earlier30d.push(item);
     }
   }
@@ -1710,6 +1865,308 @@ export function getCompletedHistory(
     window30d: [...today, ...earlier7d, ...earlier30d],
     all,
   };
+}
+
+export function getFairMeterTagMultiplier(tag: string, weights: FairMeterWeights): number {
+  const s = String(tag ?? '').trim().toLowerCase();
+  if (s.includes('energy')) return weights.energyRefunded / 3;
+  if (s.includes('leverage') || s.includes('strategic')) return weights.strategicLeverage / 3;
+  if (s.includes('fulfill') || s.includes('just for fun')) return weights.fulfillmentLived / 3;
+  return weights.peaceProtected / 3;
+}
+
+export function getDailyFairMeterTarget(configRadar?: ConfigRadarItem[]): number {
+  if (!configRadar || configRadar.length === 0) return DAILY_FAIR_METER_TARGET_PTS;
+  const raw = getConfigValue(configRadar, 'fair_meter_daily_target', '');
+  const n = Number(raw);
+  if (Number.isFinite(n) && n > 0) return n;
+  return DAILY_FAIR_METER_TARGET_PTS;
+}
+
+export function computeDayFairMeter(
+  completions: Pick<CompletedHistoryItem, 'taskId' | 'id' | 'impactPoints' | 'qualTag'>[],
+  nonCompletionLogs: Pick<WellnessLogItem, 'task_id' | 'action_type' | 'qual_tag' | 'impact_points'>[],
+  weights: FairMeterWeights,
+  dailyTargetPts: number = DAILY_FAIR_METER_TARGET_PTS,
+): { score: number; weightedPoints: number; eventCount: number } {
+  const realCompletions = (completions ?? []).filter(
+    (item) => !isSyntheticSeedTaskId(item.taskId || item.id),
+  );
+  const realLogs = (nonCompletionLogs ?? []).filter(
+    (entry) =>
+      !isFairMeterDayEntry(entry) &&
+      !isWellnessCompletionEntry(entry) &&
+      !isSyntheticSeedEntry(entry),
+  );
+
+  const completionTotal = realCompletions.reduce(
+    (sum, item) =>
+      sum + (item.impactPoints ?? 3) * getFairMeterTagMultiplier(item.qualTag ?? 'Peace Protected', weights),
+    0,
+  );
+  const logTotal = realLogs.reduce(
+    (sum, entry) =>
+      sum + Math.max(0, entry.impact_points) * getFairMeterTagMultiplier(entry.qual_tag, weights),
+    0,
+  );
+
+  const rawWeighted = completionTotal + logTotal;
+  const target = dailyTargetPts > 0 ? dailyTargetPts : DAILY_FAIR_METER_TARGET_PTS;
+  const score = Math.max(0, Math.min(100, Math.round((rawWeighted / target) * 100)));
+
+  return {
+    score,
+    weightedPoints: Math.round(rawWeighted),
+    eventCount: realCompletions.length + realLogs.length,
+  };
+}
+
+export function computeTodayFairMeter(
+  snapshot: Pick<KineticSnapshot, 'wellnessLog' | 'configRadar'>,
+  completedHistory: Pick<GroupedCompletedHistory, 'windowToday'>,
+  weights: FairMeterWeights,
+  nowMs: number = Date.now(),
+): DailyFairMeterMetrics {
+  const dateKey = getRomeDateKey(nowMs);
+  const todayNonCompletionLogs = filterWellnessLogByWindow(snapshot.wellnessLog, 'today', nowMs).filter(
+    (entry) => !isWellnessCompletionEntry(entry),
+  );
+  const dailyTarget = getDailyFairMeterTarget(snapshot.configRadar);
+  const metrics = computeDayFairMeter(
+    completedHistory.windowToday,
+    todayNonCompletionLogs,
+    weights,
+    dailyTarget,
+  );
+  return {
+    dateKey,
+    ...metrics,
+  };
+}
+
+export function extractDailyFairMeterSnapshots(wellnessLog: WellnessLogItem[]): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const entry of wellnessLog ?? []) {
+    if (!isFairMeterDayEntry(entry)) continue;
+    const dateKey = getRomeDateKey(entry.date);
+    if (!dateKey) continue;
+    const raw = Number(entry.impact_points);
+    const score = Number.isFinite(raw) ? Math.max(0, Math.min(100, Math.round(raw))) : 0;
+    map.set(dateKey, score);
+  }
+  return map;
+}
+
+export function buildDailyFairMeterSeries(
+  snapshot: Pick<KineticSnapshot, 'tasks' | 'wellnessLog' | 'configRadar'>,
+  completedHistory: Pick<GroupedCompletedHistory, 'all' | 'windowToday'>,
+  weights: FairMeterWeights,
+  nowMs: number = Date.now(),
+  liveTodayOverride?: DailyFairMeterMetrics,
+): DailyFairMeterPoint[] {
+  const todayKey = getRomeDateKey(nowMs);
+  if (!todayKey) return [];
+
+  const liveToday =
+    liveTodayOverride && liveTodayOverride.dateKey === todayKey
+      ? liveTodayOverride
+      : computeTodayFairMeter(snapshot, completedHistory, weights, nowMs);
+  const savedSnapshots = extractDailyFairMeterSnapshots(snapshot.wellnessLog);
+  const dailyTarget = getDailyFairMeterTarget(snapshot.configRadar);
+
+  let earliestDateKey = '';
+  const considerDateKey = (candidate: string) => {
+    if (!candidate || !/^\d{4}-\d{2}-\d{2}$/.test(candidate)) return;
+    if (candidate > todayKey) return;
+    if (!earliestDateKey || candidate < earliestDateKey) {
+      earliestDateKey = candidate;
+    }
+  };
+
+  for (const entry of snapshot.wellnessLog ?? []) {
+    if (isSyntheticSeedEntry(entry)) continue;
+    considerDateKey(getRomeDateKey(entry.date));
+  }
+
+  for (const tk of snapshot.tasks ?? []) {
+    if (normalizeTaskStatus(tk.status) !== 'DONE') continue;
+    if (isSyntheticSeedTaskId(tk.id)) continue;
+    considerDateKey(getRomeDateKey(tk.updated_at));
+  }
+
+  if (!earliestDateKey) {
+    earliestDateKey = todayKey;
+  }
+
+  const completionsByDay = new Map<string, CompletedHistoryItem[]>();
+  for (const item of completedHistory.all ?? []) {
+    if (isSyntheticSeedTaskId(item.taskId || item.id)) continue;
+    const itemDateKey =
+      item.dateKey || (item.completedAtMs > 0 ? getRomeDateKey(item.completedAtMs) : '');
+    if (!itemDateKey) continue;
+    const bucket = completionsByDay.get(itemDateKey);
+    if (bucket) {
+      bucket.push(item);
+    } else {
+      completionsByDay.set(itemDateKey, [item]);
+    }
+  }
+
+  const nonCompletionLogsByDay = new Map<string, WellnessLogItem[]>();
+  for (const entry of dedupeWellnessLog(snapshot.wellnessLog)) {
+    if (isWellnessCompletionEntry(entry) || isSyntheticSeedEntry(entry)) continue;
+    const entryDateKey = getRomeDateKey(entry.date);
+    if (!entryDateKey) continue;
+    const bucket = nonCompletionLogsByDay.get(entryDateKey);
+    if (bucket) {
+      bucket.push(entry);
+    } else {
+      nonCompletionLogsByDay.set(entryDateKey, [entry]);
+    }
+  }
+
+  const totalDays = Math.max(0, diffDateKeys(todayKey, earliestDateKey));
+  const series: DailyFairMeterPoint[] = [];
+
+  for (let offset = 0; offset <= totalDays; offset += 1) {
+    const dayKey = addDaysToDateKey(earliestDateKey, offset);
+    if (!dayKey) continue;
+
+    if (dayKey === todayKey) {
+      series.push({
+        dateKey: dayKey,
+        score: liveToday.score,
+        weightedPoints: liveToday.weightedPoints,
+        source: 'live',
+        isToday: true,
+        eventCount: liveToday.eventCount,
+      });
+      continue;
+    }
+
+    const dayMetrics = computeDayFairMeter(
+      completionsByDay.get(dayKey) ?? [],
+      nonCompletionLogsByDay.get(dayKey) ?? [],
+      weights,
+      dailyTarget,
+    );
+
+    if (savedSnapshots.has(dayKey)) {
+      series.push({
+        dateKey: dayKey,
+        score: savedSnapshots.get(dayKey)!,
+        weightedPoints: dayMetrics.weightedPoints,
+        source: 'snapshot',
+        isToday: false,
+        eventCount: dayMetrics.eventCount,
+      });
+    } else if (dayMetrics.eventCount > 0) {
+      series.push({
+        dateKey: dayKey,
+        score: dayMetrics.score,
+        weightedPoints: dayMetrics.weightedPoints,
+        source: 'reconstructed',
+        isToday: false,
+        eventCount: dayMetrics.eventCount,
+      });
+    } else {
+      series.push({
+        dateKey: dayKey,
+        score: null,
+        weightedPoints: 0,
+        source: 'rest',
+        isToday: false,
+        eventCount: 0,
+      });
+    }
+  }
+
+  return series;
+}
+
+export function upsertDailyFairMeterInLog(
+  log: WellnessLogItem[],
+  dateKey: string,
+  score: number,
+  weekLabel?: string,
+  notes = '',
+): WellnessLogItem[] {
+  const normalizedDate = getRomeDateKey(dateKey);
+  if (!normalizedDate) return log;
+  const clampedScore = Number.isFinite(score) ? Math.max(0, Math.min(100, Math.round(score))) : 0;
+  const resolvedWeek = cleanStr(weekLabel) || getRomeIsoWeekLabel(normalizedDate);
+
+  const nextRow: WellnessLogItem = {
+    date: normalizedDate,
+    week_label: resolvedWeek,
+    task_id: FAIR_METER_DAY_TASK_ID,
+    action_type: FAIR_METER_DAY_ACTION,
+    qual_tag: FAIR_METER_DAY_QUAL_TAG,
+    impact_points: clampedScore,
+    notes,
+  };
+
+  let replaced = false;
+  const next: WellnessLogItem[] = [];
+  for (const entry of log ?? []) {
+    if (isFairMeterDayEntry(entry) && getRomeDateKey(entry.date) === normalizedDate) {
+      if (!replaced) {
+        next.push({
+          ...entry,
+          ...nextRow,
+          notes: notes || entry.notes || '',
+        });
+        replaced = true;
+      }
+      continue;
+    }
+    next.push(entry);
+  }
+
+  if (!replaced) {
+    next.push(nextRow);
+  }
+  return next;
+}
+
+export function buildUpsertDailyFairMeterPayload(
+  dateKey: string,
+  score: number,
+  weekLabel?: string,
+): Record<string, unknown> {
+  const normalizedDate = getRomeDateKey(dateKey);
+  const clampedScore = Number.isFinite(score) ? Math.max(0, Math.min(100, Math.round(score))) : 0;
+  return {
+    date: normalizedDate,
+    week_label: cleanStr(weekLabel) || getRomeIsoWeekLabel(normalizedDate),
+    task_id: FAIR_METER_DAY_TASK_ID,
+    action_type: FAIR_METER_DAY_ACTION,
+    qual_tag: FAIR_METER_DAY_QUAL_TAG,
+    impact_points: clampedScore,
+    notes: '',
+  };
+}
+
+export function enqueueMutation(
+  queue: QueuedMutation[],
+  mutation: QueuedMutation,
+): QueuedMutation[] {
+  if (mutation.action === 'UPSERT_DAILY_FAIR_METER') {
+    const targetDate = getRomeDateKey(String(mutation.payload.date ?? ''));
+    const nextQueue = [...queue];
+    const existingIdx = nextQueue.findIndex(
+      (item) =>
+        item.action === 'UPSERT_DAILY_FAIR_METER' &&
+        getRomeDateKey(String(item.payload.date ?? '')) === targetDate,
+    );
+    if (existingIdx !== -1) {
+      nextQueue[existingIdx] = mutation;
+      return nextQueue;
+    }
+    nextQueue.push(mutation);
+    return nextQueue;
+  }
+  return [...queue, mutation];
 }
 
 function optLocalizedStr(val: unknown): string | undefined {
@@ -1879,15 +2336,24 @@ export function normalizeSnapshot(raw: Record<string, unknown>): KineticSnapshot
 
   const wellnessLog: WellnessLogItem[] = (tabs.Wellness_Log ?? [])
     .filter((r) => r && (r.date || r.notes || r.week_label))
-    .map((r) => ({
-      date: String(r.date ?? ''),
-      week_label: String(r.week_label ?? ''),
-      task_id: String(r.task_id ?? ''),
-      action_type: String(r.action_type ?? 'REST').toUpperCase(),
-      qual_tag: String(r.qual_tag ?? 'Peace Protected'),
-      impact_points: toNum(r.impact_points, 1),
-      notes: String(r.notes ?? ''),
-    }));
+    .map((r) => {
+      const actionType = String(r.action_type ?? 'REST').trim().toUpperCase();
+      const rawPts = r.impact_points;
+      const fallbackPts = actionType === FAIR_METER_DAY_ACTION ? 0 : 1;
+      const impactPoints =
+        rawPts === '' || rawPts === null || rawPts === undefined
+          ? fallbackPts
+          : toNum(rawPts, fallbackPts);
+      return {
+        date: String(r.date ?? ''),
+        week_label: String(r.week_label ?? ''),
+        task_id: String(r.task_id ?? ''),
+        action_type: actionType,
+        qual_tag: String(r.qual_tag ?? 'Peace Protected'),
+        impact_points: impactPoints,
+        notes: String(r.notes ?? ''),
+      };
+    });
 
   const priceWatch: PriceWatchItem[] = (tabs.Price_Watch ?? [])
     .filter((r) => r && String(r.id ?? '').trim() !== '')

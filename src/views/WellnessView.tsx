@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarClock,
   CheckCircle2,
@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import type {
   CompletedWindow,
+  DailyFairMeterMetrics,
+  DailyFairMeterPoint,
   FairMeterWeights,
   GroupedCompletedHistory,
   KineticSnapshot,
@@ -24,19 +26,18 @@ import type {
 } from '../types/gtd';
 import { useI18n } from '../lib/i18n';
 import {
-  dedupeWellnessLog,
   filterWellnessLogByWindow,
+  formatDailyMeterDateLabel,
   formatWaitingShortDate,
   getConfigValue,
   getTaskTitle,
   isAutopilotProjectStatus,
   isHighLeakTask,
+  isRomeHolidayToday,
   isWellnessCompletionEntry,
   isWellnessFulfillmentEntry,
   sortHighLeakTasks,
 } from '../lib/sheetsApi';
-
-type Horizon = CompletedWindow;
 
 interface WellnessViewProps {
   snapshot: KineticSnapshot;
@@ -44,10 +45,10 @@ interface WellnessViewProps {
   waiting: PartitionedWaitingItems;
   rawEnergyPct: number;
   weights: FairMeterWeights;
-  horizon: CompletedWindow;
+  liveFairMeter: DailyFairMeterMetrics;
+  dailyFairMeterSeries: DailyFairMeterPoint[];
   nowMs: number;
   completedCount: number;
-  onChangeHorizon: (window: CompletedWindow) => void;
   onOpenCompleted: (window: CompletedWindow) => void;
   onOpenTile: (tile: WellnessTileKey) => void;
   onOpenWaitingTab: (tab: WaitingType) => void;
@@ -56,36 +57,25 @@ interface WellnessViewProps {
   onPlugDrain: (task: TaskItem) => void;
 }
 
-function getIsoWeekLabel(d: Date): string {
-  const tmp = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-  const day = tmp.getUTCDay() || 7;
-  tmp.setUTCDate(tmp.getUTCDate() + 4 - day);
-  const yearStart = new Date(Date.UTC(tmp.getUTCFullYear(), 0, 1));
-  const weekNo = Math.ceil(((tmp.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
-  return `${tmp.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
-}
-
-function isHolidayToday(holidayDatesCsv: string): boolean {
-  const now = new Date();
-  const mm = String(now.getMonth() + 1).padStart(2, '0');
-  const dd = String(now.getDate()).padStart(2, '0');
-  const md = `${mm}-${dd}`;
-  return holidayDatesCsv
-    .split(',')
-    .map((s) => s.trim())
-    .includes(md);
-}
+const CHART_HEIGHT = 152;
+const CHART_TOP = 24;
+const CHART_BOTTOM = 114;
+const CHART_PLOT_H = CHART_BOTTOM - CHART_TOP;
+const CHART_Y_AXIS_W = 28;
+const CHART_RIGHT_PAD = 8;
+const SCROLL_THRESHOLD_DAYS = 10;
+const SCROLL_SLOT_W = 40;
 
 export const WellnessView: React.FC<WellnessViewProps> = ({
   snapshot,
-  completedHistory,
+  completedHistory: _completedHistory,
   waiting,
   rawEnergyPct,
   weights,
-  horizon,
+  liveFairMeter,
+  dailyFairMeterSeries,
   nowMs,
   completedCount,
-  onChangeHorizon,
   onOpenCompleted,
   onOpenTile,
   onOpenWaitingTab,
@@ -95,10 +85,12 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
 }) => {
   const { lang, t } = useI18n();
   const [editingWeights, setEditingWeights] = useState(false);
+  const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
+  const chartScrollRef = useRef<HTMLDivElement | null>(null);
 
   const projectCap = Number(getConfigValue(snapshot.configRadar, 'project_cap', '3')) || 3;
   const holidayCsv = getConfigValue(snapshot.configRadar, 'holiday_dates', '12-24,12-25,12-26,01-01');
-  const holidayActive = isHolidayToday(holidayCsv) || snapshot.radar.holidays.length > 0;
+  const holidayActive = isRomeHolidayToday(holidayCsv, nowMs) || snapshot.radar.holidays.length > 0;
 
   const activeProjects = snapshot.projects.filter((p) => p.status === 'ACTIVE');
   const simplifiedProjects = snapshot.projects.filter((p) => p.status === 'SIMPLIFIED');
@@ -122,114 +114,80 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
     [highLeakTasks, holidayActive, rawEnergyPct],
   );
 
-  const windowCompletions =
-    horizon === 'today'
-      ? completedHistory.windowToday
-      : horizon === '7d'
-        ? completedHistory.window7d
-        : completedHistory.window30d;
-
-  const windowNonCompletionLogs = useMemo(
+  const todayNonCompletionLogs = useMemo(
     () =>
-      filterWellnessLogByWindow(snapshot.wellnessLog, horizon, nowMs).filter(
+      filterWellnessLogByWindow(snapshot.wellnessLog, 'today', nowMs).filter(
         (entry) => !isWellnessCompletionEntry(entry),
       ),
-    [snapshot.wellnessLog, horizon, nowMs],
+    [snapshot.wellnessLog, nowMs],
   );
 
-  const weightedScore = useMemo(() => {
-    const multiplierFor = (tag: string): number => {
-      const s = tag.toLowerCase();
-      if (s.includes('energy')) return weights.energyRefunded / 3;
-      if (s.includes('leverage') || s.includes('strategic')) return weights.strategicLeverage / 3;
-      if (s.includes('fulfill')) return weights.fulfillmentLived / 3;
-      return weights.peaceProtected / 3;
-    };
-    const completionTotal = windowCompletions.reduce(
-      (sum, item) => sum + (item.impactPoints ?? 3) * multiplierFor(item.qualTag ?? 'Peace Protected'),
-      0,
-    );
-    const logTotal = windowNonCompletionLogs.reduce(
-      (sum, entry) => sum + entry.impact_points * multiplierFor(entry.qual_tag),
-      0,
-    );
-    return Math.round(completionTotal + logTotal);
-  }, [windowCompletions, windowNonCompletionLogs, weights]);
-
   const fulfillmentPts = useMemo(() => {
-    return windowNonCompletionLogs
+    return todayNonCompletionLogs
       .filter((w) => isWellnessFulfillmentEntry(w))
       .reduce((sum, w) => sum + w.impact_points, 0);
-  }, [windowNonCompletionLogs]);
+  }, [todayNonCompletionLogs]);
 
-  const dedupedLog = useMemo(() => dedupeWellnessLog(snapshot.wellnessLog), [snapshot.wellnessLog]);
+  const series = useMemo<DailyFairMeterPoint[]>(() => {
+    if (dailyFairMeterSeries.length > 0) return dailyFairMeterSeries;
+    return [
+      {
+        dateKey: liveFairMeter.dateKey,
+        score: liveFairMeter.score,
+        weightedPoints: liveFairMeter.weightedPoints,
+        source: 'live',
+        isToday: true,
+        eventCount: liveFairMeter.eventCount,
+      },
+    ];
+  }, [dailyFairMeterSeries, liveFairMeter]);
 
-  const { weeklySeries, normalizedLog } = useMemo(() => {
-    const now = new Date();
-    const currentNowMs = now.getTime();
-    const currentIsoWeek = getIsoWeekLabel(now);
-    const chronological = [...dedupedLog].reverse();
+  const isScrollableChart = series.length > SCROLL_THRESHOLD_DAYS;
+  const chartPlotW = isScrollableChart
+    ? series.length * SCROLL_SLOT_W
+    : 304 - CHART_Y_AXIS_W - CHART_RIGHT_PAD;
+  const svgWidth = CHART_Y_AXIS_W + chartPlotW + CHART_RIGHT_PAD;
+  const slotW = chartPlotW / Math.max(series.length, 1);
+  const barW = Math.max(14, Math.min(34, slotW * 0.58));
 
-    let maxRelNum = 0;
-    let latestRelWeek: string | null = null;
-    let latestRelDateMs = -Infinity;
+  const hasRestDays = series.some((pt) => pt.source === 'rest');
+  const onlyTodayEmpty = series.length === 1 && series[0].isToday && series[0].eventCount === 0;
 
-    for (const entry of chronological) {
-      const label = (entry.week_label || '').trim().toUpperCase();
-      const match = /^W(\d+)$/.exec(label);
-      if (match) {
-        const num = Number(match[1]);
-        if (num >= maxRelNum) {
-          maxRelNum = num;
-          latestRelWeek = `W${num}`;
-        }
-        const ts = Date.parse(entry.date);
-        if (!Number.isNaN(ts) && ts > latestRelDateMs) {
-          latestRelDateMs = ts;
-        }
-      }
+  useEffect(() => {
+    if (!isScrollableChart) return;
+    const el = chartScrollRef.current;
+    if (el) {
+      el.scrollLeft = el.scrollWidth;
     }
+  }, [isScrollableChart, series.length]);
 
-    const normalized = chronological.map((entry) => {
-      const rawLabel = (entry.week_label || '').trim().toUpperCase();
-      let displayLabel = rawLabel;
-
-      if (latestRelWeek) {
-        if (/^W\d+$/.test(rawLabel)) {
-          displayLabel = rawLabel;
-        } else {
-          const ts = Date.parse(entry.date);
-          const isRecent = !Number.isNaN(ts) && (currentNowMs - ts <= 7 * 86400000 || ts >= latestRelDateMs);
-          if (
-            !rawLabel ||
-            rawLabel === 'W-NOW' ||
-            rawLabel === 'W-ACTUAL' ||
-            rawLabel === currentIsoWeek ||
-            (/^\d{4}-W\d{2}$/.test(rawLabel) && isRecent)
-          ) {
-            displayLabel = latestRelWeek;
-          }
-        }
-      } else if (!rawLabel || rawLabel === 'W-NOW' || rawLabel === 'W-ACTUAL') {
-        displayLabel = currentIsoWeek;
-      }
-
-      return { ...entry, displayLabel };
-    });
-
-    const buckets = new Map<string, number>();
-    for (const entry of normalized) {
-      buckets.set(entry.displayLabel, (buckets.get(entry.displayLabel) ?? 0) + entry.impact_points);
+  useEffect(() => {
+    if (selectedDayKey && !series.some((pt) => pt.dateKey === selectedDayKey)) {
+      setSelectedDayKey(null);
     }
+  }, [series, selectedDayKey]);
 
-    const entries = Array.from(buckets.entries()).slice(-5);
-    return {
-      weeklySeries: entries.length > 0 ? entries : [['W1', 0] as [string, number]],
-      normalizedLog: normalized,
-    };
-  }, [dedupedLog]);
+  const selectedPoint = selectedDayKey
+    ? series.find((pt) => pt.dateKey === selectedDayKey) ?? null
+    : null;
 
-  const maxWeekly = Math.max(10, ...weeklySeries.map(([, v]) => Number(v)));
+  const scoredLinePoints = useMemo(() => {
+    return series
+      .map((pt, idx) => {
+        if (pt.score === null) return null;
+        const cx = CHART_Y_AXIS_W + idx * slotW + slotW / 2;
+        const y = CHART_BOTTOM - (pt.score / 100) * CHART_PLOT_H;
+        return `${cx},${y}`;
+      })
+      .filter((p): p is string => p !== null);
+  }, [series, slotW]);
+
+  const formatSourceLabel = (source: DailyFairMeterPoint['source']): string => {
+    if (source === 'live') return t('wellness.dailyMeterSourceLive');
+    if (source === 'snapshot') return t('wellness.dailyMeterSourceSaved');
+    if (source === 'reconstructed') return t('wellness.dailyMeterSourceReconstructed');
+    return t('wellness.dailyMeterSourceRest');
+  };
 
   const coachMessage = holidayActive
     ? t('wellness.coachHoliday')
@@ -246,48 +204,28 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
     { key: 'fulfillmentLived', labelKey: 'tags.fulfillmentLived', color: 'accent-amber-600' },
   ];
 
+  const todayLabel = t('completed.windowToday');
+
   return (
     <div className="space-y-4">
-      {/* Header + Horizon Switcher */}
-      <div className="flex flex-col gap-2.5">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <h1 className="text-xl font-extrabold text-ink tracking-tight">{t('wellness.title')}</h1>
-            <p className="text-xs text-ink-muted">{t('wellness.subtitle')}</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => onOpenCompleted(horizon)}
-            aria-label={t('completed.openDrawerAria', { count: completedCount })}
-            className="shrink-0 min-h-[44px] px-3 rounded-2xl bg-surface border border-hairline hover:border-sage-border hover:bg-sage-bg/50 text-ink text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors"
-          >
-            <History className="w-4 h-4 text-sage-text shrink-0" />
-            <span>{t('completed.triggerLabel')}</span>
-            <span className="px-1.5 py-0.5 rounded-full bg-sage-bg border border-sage-border text-sage-text text-[10px] font-bold tabular-nums">
-              {completedCount}
-            </span>
-          </button>
+      {/* Header */}
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h1 className="text-xl font-extrabold text-ink tracking-tight">{t('wellness.title')}</h1>
+          <p className="text-xs text-ink-muted">{t('wellness.subtitle')}</p>
         </div>
-
-        <div className="grid grid-cols-3 gap-1.5 bg-surface border border-hairline rounded-2xl p-1">
-          {(['today', '7d', '30d'] as Horizon[]).map((h) => (
-            <button
-              key={h}
-              type="button"
-              onClick={() => onChangeHorizon(h)}
-              aria-pressed={horizon === h}
-              className={`min-h-[44px] rounded-xl text-xs font-bold transition-colors ${
-                horizon === h ? 'bg-accent text-white shadow-sm' : 'text-ink-muted hover:text-ink'
-              }`}
-            >
-              {h === 'today'
-                ? t('wellness.horizonToday')
-                : h === '7d'
-                  ? t('wellness.horizon7d')
-                  : t('wellness.horizon30d')}
-            </button>
-          ))}
-        </div>
+        <button
+          type="button"
+          onClick={() => onOpenCompleted('today')}
+          aria-label={t('completed.openDrawerAria', { count: completedCount })}
+          className="shrink-0 min-h-[44px] px-3 rounded-2xl bg-surface border border-hairline hover:border-sage-border hover:bg-sage-bg/50 text-ink text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors"
+        >
+          <History className="w-4 h-4 text-sage-text shrink-0" />
+          <span>{t('completed.triggerLabel')}</span>
+          <span className="px-1.5 py-0.5 rounded-full bg-sage-bg border border-sage-border text-sage-text text-[10px] font-bold tabular-nums">
+            {completedCount}
+          </span>
+        </button>
       </div>
 
       {/* Coach Note Banner */}
@@ -302,15 +240,20 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
       {/* Fair Meter + Zero-Penalty Rest */}
       <section className="rounded-3xl bg-surface border border-hairline p-4 shadow-sm space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <div>
+          <div className="min-w-0">
             <div className="text-xs font-bold text-ink-muted uppercase tracking-wide">
               {t('wellness.fairMeterTitle')}
             </div>
-            <div className="text-2xl font-extrabold text-ink tabular-nums">
-              {t('wellness.fairMeterPoints', { pts: weightedScore })}
+            <div className="flex items-baseline gap-2">
+              <div className="text-2xl font-extrabold text-ink tabular-nums">
+                {t('wellness.fairMeterPercent', { pct: liveFairMeter.score })}
+              </div>
+              <span className="text-xs font-bold text-ink-muted tabular-nums">
+                {t('wellness.fairMeterPoints', { pts: liveFairMeter.weightedPoints })}
+              </span>
             </div>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => setEditingWeights((v) => !v)}
@@ -328,6 +271,13 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
               {t('wellness.restBtn')}
             </button>
           </div>
+        </div>
+
+        <div className="w-full h-2 rounded-full bg-canvas border border-hairline overflow-hidden">
+          <div
+            className="h-full rounded-full bg-accent transition-all duration-300"
+            style={{ width: `${Math.max(0, Math.min(100, liveFairMeter.score))}%` }}
+          />
         </div>
 
         <p className="text-[11px] text-ink-soft flex items-center gap-1.5">
@@ -590,89 +540,200 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
         )}
       </section>
 
-      {/* 30-Day Proof & Quality Visualizer */}
+      {/* Daily Fair Meter History Chart (0-100%, Europe/Rome 00:00 solar day) */}
       <section className="rounded-3xl bg-surface border border-hairline shadow-sm p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-extrabold text-ink">{t('wellness.proofTitle')}</h2>
-            <p className="text-[11px] text-ink-muted">{t('wellness.proofSubtitle')}</p>
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <h2 className="text-sm font-extrabold text-ink">{t('wellness.dailyMeterTitle')}</h2>
+            <p className="text-[11px] text-ink-muted leading-snug">
+              {t('wellness.dailyMeterSubtitle')}
+            </p>
           </div>
-          <TrendingUp className="w-5 h-5 text-accent shrink-0" />
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="px-2 py-0.5 rounded-full bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text text-[10px] font-extrabold tabular-nums">
+              {t('wellness.dailyMeterTodayBadge', { pct: liveFairMeter.score })}
+            </span>
+            <TrendingUp className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
+          </div>
         </div>
 
-        {weeklySeries.length === 0 ? (
-          <p className="text-xs text-ink-soft">{t('wellness.proofEmpty')}</p>
-        ) : (
-          <>
-            <div className="w-full overflow-hidden">
-              <svg viewBox="0 0 320 130" className="w-full h-[130px]" role="img" aria-label={t('wellness.proofTitle')}>
-                {weeklySeries.map(([label, val], idx) => {
-                  const slot = 300 / Math.max(weeklySeries.length, 1);
-                  const barW = Math.min(44, slot * 0.56);
-                  const x = 10 + idx * slot + (slot - barW) / 2;
-                  const h = Math.max(10, (Number(val) / maxWeekly) * 78);
-                  const y = 98 - h;
-                  return (
-                    <g key={String(label) + idx}>
-                      <rect x={x} y={y} width={barW} height={h} rx={8} fill="#BCE0E0" />
-                      <text
-                        x={x + barW / 2}
-                        y={y - 6}
-                        textAnchor="middle"
-                        className="fill-ink text-[10px] font-bold"
-                      >
-                        {String(val)}
-                      </text>
-                      <text
-                        x={x + barW / 2}
-                        y={116}
-                        textAnchor="middle"
-                        className="fill-ink-muted text-[10px] font-semibold"
-                      >
-                        {String(label)}
-                      </text>
-                    </g>
-                  );
-                })}
-                {/* Upward dashed trajectory line */}
-                {weeklySeries.length >= 2 && (
-                  <polyline
-                    fill="none"
-                    stroke="#1D6B62"
-                    strokeWidth="2.5"
-                    strokeDasharray="5 4"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    points={weeklySeries
-                      .map(([, val], idx) => {
-                        const slot = 300 / weeklySeries.length;
-                        const cx = 10 + idx * slot + slot / 2;
-                        const h = Math.max(10, (Number(val) / maxWeekly) * 78);
-                        return `${cx},${98 - h}`;
-                      })
-                      .join(' ')}
+        <div
+          ref={chartScrollRef}
+          className={isScrollableChart ? 'w-full overflow-x-auto no-scrollbar pb-1' : 'w-full overflow-hidden'}
+        >
+          <svg
+            viewBox={`0 0 ${svgWidth} ${CHART_HEIGHT}`}
+            className={isScrollableChart ? 'h-[152px] block' : 'w-full h-[152px] block'}
+            style={isScrollableChart ? { width: `${svgWidth}px`, minWidth: `${svgWidth}px` } : undefined}
+            role="img"
+            aria-label={t('wellness.dailyMeterTitle')}
+          >
+            {/* 0-100% dashed reference gridlines */}
+            {[100, 50, 0].map((tick) => {
+              const y = CHART_BOTTOM - (tick / 100) * CHART_PLOT_H;
+              return (
+                <g key={tick}>
+                  <line
+                    x1={CHART_Y_AXIS_W}
+                    y1={y}
+                    x2={svgWidth - CHART_RIGHT_PAD}
+                    y2={y}
+                    stroke="#E8E5DF"
+                    strokeWidth="1"
+                    strokeDasharray={tick === 0 ? undefined : '3 3'}
                   />
-                )}
-              </svg>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-              {normalizedLog.slice(-4).map((entry, idx) => {
-                const isDemoNote = /^sys_[1-4]$/.test(entry.task_id);
-                const noteText = isDemoNote
-                  ? t(`wellness.demoNotes.${entry.task_id}`)
-                  : entry.notes || entry.qual_tag;
-                return (
-                  <span
-                    key={`${entry.date}-${idx}`}
-                    className="px-2.5 py-1 rounded-full bg-canvas border border-hairline text-[10px] font-semibold text-ink-muted max-w-full truncate"
+                  <text
+                    x={CHART_Y_AXIS_W - 4}
+                    y={y + 3}
+                    textAnchor="end"
+                    className="fill-ink-soft text-[8.5px] font-semibold tabular-nums"
                   >
-                    {entry.displayLabel}: {noteText}
-                  </span>
-                );
-              })}
+                    {tick}%
+                  </text>
+                </g>
+              );
+            })}
+
+            {/* Connecting dashed trajectory across scored days */}
+            {scoredLinePoints.length >= 2 && (
+              <polyline
+                fill="none"
+                stroke="#1D6B62"
+                strokeWidth="2"
+                strokeDasharray="4 4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                opacity="0.7"
+                points={scoredLinePoints.join(' ')}
+              />
+            )}
+
+            {/* Chronological daily bars / rest-day dots */}
+            {series.map((pt, idx) => {
+              const cx = CHART_Y_AXIS_W + idx * slotW + slotW / 2;
+              const x = cx - barW / 2;
+              const isSelected = selectedDayKey === pt.dateKey;
+              const dateLabel = formatDailyMeterDateLabel(pt.dateKey, lang, pt.isToday, todayLabel);
+              const scoreLabel = pt.score !== null ? `${pt.score}%` : '—';
+              const barH =
+                pt.score !== null && pt.score > 0
+                  ? Math.max(8, (pt.score / 100) * CHART_PLOT_H)
+                  : 4;
+              const barY = CHART_BOTTOM - barH;
+              const fill = pt.isToday
+                ? '#1D6B62'
+                : pt.source === 'snapshot'
+                  ? '#8EC8C5'
+                  : '#BCE0E0';
+
+              return (
+                <g
+                  key={pt.dateKey}
+                  className="cursor-pointer"
+                  onClick={() =>
+                    setSelectedDayKey((prev) => (prev === pt.dateKey ? null : pt.dateKey))
+                  }
+                >
+                  {/* Transparent hit target */}
+                  <rect
+                    x={CHART_Y_AXIS_W + idx * slotW}
+                    y={CHART_TOP - 16}
+                    width={slotW}
+                    height={CHART_HEIGHT - (CHART_TOP - 16)}
+                    fill="transparent"
+                  />
+
+                  {isSelected && (
+                    <rect
+                      x={cx - slotW * 0.44}
+                      y={CHART_TOP - 14}
+                      width={slotW * 0.88}
+                      height={CHART_HEIGHT - (CHART_TOP - 18)}
+                      rx={8}
+                      fill="#E6F4F4"
+                      opacity={0.75}
+                    />
+                  )}
+
+                  {pt.source === 'rest' || pt.score === null ? (
+                    <>
+                      <circle
+                        cx={cx}
+                        cy={CHART_BOTTOM - 5}
+                        r={4.5}
+                        fill="#FFFFFF"
+                        stroke="#C5CEC8"
+                        strokeWidth="1.5"
+                      />
+                      <text
+                        x={cx}
+                        y={CHART_BOTTOM - 14}
+                        textAnchor="middle"
+                        className="fill-ink-soft text-[8.5px] font-semibold"
+                      >
+                        —
+                      </text>
+                    </>
+                  ) : (
+                    <>
+                      <rect
+                        x={x}
+                        y={barY}
+                        width={barW}
+                        height={barH}
+                        rx={Math.min(7, barW / 2)}
+                        fill={fill}
+                      />
+                      <text
+                        x={cx}
+                        y={Math.max(12, barY - 5)}
+                        textAnchor="middle"
+                        className={
+                          pt.isToday
+                            ? 'fill-accent text-[9.5px] font-extrabold tabular-nums'
+                            : 'fill-ink text-[8.5px] font-bold tabular-nums'
+                        }
+                      >
+                        {scoreLabel}
+                      </text>
+                    </>
+                  )}
+
+                  <text
+                    x={cx}
+                    y={131}
+                    textAnchor="middle"
+                    className={
+                      pt.isToday
+                        ? `${series.length >= 8 && !isScrollableChart ? 'text-[7.5px]' : 'text-[9px]'} fill-accent font-extrabold`
+                        : `${series.length >= 8 && !isScrollableChart ? 'text-[7.5px]' : 'text-[8.5px]'} fill-ink-muted font-semibold`
+                    }
+                  >
+                    {dateLabel}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+
+        {selectedPoint ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-canvas border border-hairline text-[11px]">
+            <div className="font-bold text-ink tabular-nums">
+              {formatDailyMeterDateLabel(selectedPoint.dateKey, lang, selectedPoint.isToday, todayLabel)}
+              {' · '}
+              {selectedPoint.score !== null ? `${selectedPoint.score}%` : t('wellness.dailyMeterSourceRest')}
             </div>
-          </>
+            <span className="px-2 py-0.5 rounded-full bg-surface border border-hairline text-[10px] font-semibold text-ink-muted">
+              {formatSourceLabel(selectedPoint.source)}
+            </span>
+          </div>
+        ) : (
+          (onlyTodayEmpty || hasRestDays) && (
+            <p className="text-[11px] text-ink-soft leading-snug">
+              {onlyTodayEmpty ? t('wellness.dailyMeterEmpty') : t('wellness.dailyMeterRestLegend')}
+            </p>
+          )
         )}
       </section>
     </div>
