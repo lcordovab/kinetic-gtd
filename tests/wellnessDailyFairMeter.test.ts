@@ -8,11 +8,14 @@ import type {
 } from '../src/types/gtd';
 import {
   FAIR_METER_DAY_ACTION,
+  FAIR_METER_DAY_PTS_TAG,
   FAIR_METER_DAY_QUAL_TAG,
   FAIR_METER_DAY_TASK_ID,
   addDaysToDateKey,
   buildDailyFairMeterSeries,
   buildUpsertDailyFairMeterPayload,
+  computeDailyFairMeterBarHeight,
+  computeDailyFairMeterScale,
   computeTodayFairMeter,
   dedupeWellnessLog,
   enqueueMutation,
@@ -20,6 +23,7 @@ import {
   getCompletedHistory,
   getRomeDateKey,
   isFairMeterDayEntry,
+  isPointsFairMeterSnapshot,
   isSyntheticSeedEntry,
   isWellnessAutopilotEntry,
   isWellnessCompletionEntry,
@@ -127,7 +131,7 @@ test('FAIR_METER_DAY rows are strictly excluded from History, activity logs, til
     action_type: FAIR_METER_DAY_ACTION,
     qual_tag: FAIR_METER_DAY_QUAL_TAG,
     impact_points: 95,
-    notes: '',
+    notes: FAIR_METER_DAY_PTS_TAG,
   };
   const energyTaggedSnapshot: WellnessLogItem = {
     ...snapshotRow,
@@ -142,6 +146,10 @@ test('FAIR_METER_DAY rows are strictly excluded from History, activity logs, til
   });
 
   assert.equal(isFairMeterDayEntry(snapshotRow), true);
+  assert.equal(isPointsFairMeterSnapshot(snapshotRow), true);
+  assert.equal(isPointsFairMeterSnapshot({ notes: '' }), false);
+  assert.equal(isPointsFairMeterSnapshot({ notes: '75%' }), false);
+  assert.equal(isPointsFairMeterSnapshot({ notes: 'legacy pct' }), false);
   assert.equal(isWellnessCompletionEntry(snapshotRow), false);
   assert.equal(isWellnessSimplificationEntry(snapshotRow), false);
   assert.equal(isWellnessAutopilotEntry(snapshotRow), false);
@@ -160,15 +168,14 @@ test('FAIR_METER_DAY rows are strictly excluded from History, activity logs, til
   assert.equal(history.all.length, 0);
   assert.equal(history.windowToday.length, 0);
 
-  // Live score uses only realRest (2 / 10 = 20%), NOT the 95 snapshot row
+  // Live points use only realRest (2 pts), NOT the 95 snapshot row
   const live = computeTodayFairMeter(
     { wellnessLog: [snapshotRow, realRest], configRadar: [] },
     history,
     DEFAULT_WEIGHTS,
     nowMs,
   );
-  assert.equal(live.weightedPoints, 2);
-  assert.equal(live.score, 20);
+  assert.equal(live.points, 2);
   assert.equal(live.eventCount, 1);
 
   // normalizeSnapshot keeps explicit 0 and defaults empty impact_points to 0 for FAIR_METER_DAY
@@ -176,7 +183,7 @@ test('FAIR_METER_DAY rows are strictly excluded from History, activity logs, til
     tabs: {
       Wellness_Log: [
         { date: '2026-12-30', task_id: 'DAILY_METER', action_type: 'FAIR_METER_DAY', qual_tag: 'Daily Meter', impact_points: '' },
-        { date: '2026-12-29', task_id: 'DAILY_METER', action_type: 'FAIR_METER_DAY', qual_tag: 'Daily Meter', impact_points: 0 },
+        { date: '2026-12-29', task_id: 'DAILY_METER', action_type: 'FAIR_METER_DAY', qual_tag: 'Daily Meter', impact_points: 0, notes: 'pts' },
       ],
     },
   });
@@ -184,7 +191,7 @@ test('FAIR_METER_DAY rows are strictly excluded from History, activity logs, til
   assert.equal(normalized.wellnessLog[1].impact_points, 0);
 });
 
-test('Daily Fair Meter series skips sys_* seed rows, reconstructs past days cleanly without open-leak bleed, honors snapshots, and marks empty gaps as rest', () => {
+test('Daily Fair Meter series skips sys_* seed rows, honors pts snapshots, reconstructs legacy % rows, and marks empty gaps as rest', () => {
   const nowMs = Date.parse('2026-12-30T11:00:00.000Z'); // 2026-12-30 in Europe/Rome
 
   const tasks: TaskItem[] = [
@@ -204,12 +211,12 @@ test('Daily Fair Meter series skips sys_* seed rows, reconstructs past days clea
       status: 'DONE',
       updated_at: '2026-12-05T09:00:00.000Z',
     }),
-    // Real completion on Dec 26
+    // Real completion on Dec 25
     makeTask({
-      id: 't_dec26',
+      id: 't_dec25',
       status: 'DONE',
       qual_tag: 'Energy Refunded',
-      updated_at: '2026-12-26T15:00:00.000Z',
+      updated_at: '2026-12-25T15:00:00.000Z',
     }),
     // Real completion on Dec 30 (Today)
     makeTask({
@@ -224,77 +231,104 @@ test('Daily Fair Meter series skips sys_* seed rows, reconstructs past days clea
     // Synthetic seed entries (must be ignored)
     makeLog({ date: '2026-12-03', week_label: 'W1', task_id: 'sys_init', action_type: 'SIMPLIFY', impact_points: 14 }),
     makeLog({ date: '2026-12-10', week_label: 'W2', task_id: 'sys_2', action_type: 'SIMPLIFY', impact_points: 22 }),
-    makeLog({ date: '2026-12-17', week_label: 'W3', task_id: 'sys_3', action_type: 'COMPLETE', impact_points: 28 }),
-    makeLog({ date: '2026-12-24', week_label: 'W4', task_id: 'sys_4', action_type: 'SIMPLIFY', impact_points: 36 }),
-    // Real Dec 26 log (3 pts completion + 2 pts rest = 5 pts -> 50%)
-    makeLog({ date: '2026-12-26', task_id: 't_dec26', action_type: 'COMPLETION', qual_tag: 'Energy Refunded', impact_points: 3 }),
+    // Real Dec 25 log (3 pts completion + 2 pts rest = 5 pts)
+    makeLog({ date: '2026-12-25', task_id: 't_dec25', action_type: 'COMPLETION', qual_tag: 'Energy Refunded', impact_points: 3 }),
+    makeLog({ date: '2026-12-25', task_id: 'MANUAL', action_type: 'REST', qual_tag: 'Peace Protected', impact_points: 2 }),
+    // Dec 26 has legacy untagged % snapshot (70) WITH raw log (2 pts) -> must reconstruct from raw log (2 pts)
     makeLog({ date: '2026-12-26', task_id: 'MANUAL', action_type: 'REST', qual_tag: 'Peace Protected', impact_points: 2 }),
-    // Dec 27 intentionally empty -> neutral rest day (score: null)
-    // Dec 28 has locked snapshot = 75 (overrides reconstructed 2 pts = 20%)
+    makeLog({
+      date: '2026-12-26',
+      task_id: FAIR_METER_DAY_TASK_ID,
+      action_type: FAIR_METER_DAY_ACTION,
+      qual_tag: FAIR_METER_DAY_QUAL_TAG,
+      impact_points: 70,
+      notes: '',
+    }),
+    // Dec 27 intentionally empty -> neutral rest day (points: null)
+    // Dec 28 has pts-tagged snapshot = 14 pts (overrides reconstructed 2 pts)
     makeLog({ date: '2026-12-28', task_id: 'MANUAL', action_type: 'REST', qual_tag: 'Peace Protected', impact_points: 2 }),
     makeLog({
       date: '2026-12-28',
       task_id: FAIR_METER_DAY_TASK_ID,
       action_type: FAIR_METER_DAY_ACTION,
       qual_tag: FAIR_METER_DAY_QUAL_TAG,
-      impact_points: 75,
+      impact_points: 14,
+      notes: FAIR_METER_DAY_PTS_TAG,
     }),
-    // Dec 29 reconstructed: 1 autopilot (1) + 1 simplify (3) = 4 pts -> 40%
-    makeLog({ date: '2026-12-29', task_id: 'ap_mob', action_type: 'AUTOPILOT', qual_tag: 'Peace Protected', impact_points: 1 }),
-    makeLog({ date: '2026-12-29', task_id: 'PRJ-X', action_type: 'SIMPLIFY', qual_tag: 'Peace Protected', impact_points: 3 }),
-    // Stale FAIR_METER_DAY row for Today (must NOT override live Today score)
+    // Dec 29 has legacy % row with NO raw logs -> gracefully converts 80% -> 8 pts
+    makeLog({
+      date: '2026-12-29',
+      task_id: FAIR_METER_DAY_TASK_ID,
+      action_type: FAIR_METER_DAY_ACTION,
+      qual_tag: FAIR_METER_DAY_QUAL_TAG,
+      impact_points: 80,
+      notes: 'legacy %',
+    }),
+    // Stale FAIR_METER_DAY row for Today (must NOT override live Today points)
     makeLog({
       date: '2026-12-30',
       task_id: FAIR_METER_DAY_TASK_ID,
       action_type: FAIR_METER_DAY_ACTION,
       qual_tag: FAIR_METER_DAY_QUAL_TAG,
       impact_points: 12,
+      notes: FAIR_METER_DAY_PTS_TAG,
     }),
-    // Real Today log: t_dec30 (3 pts) + rest (2 pts) = 5 pts -> 50%
+    // Real Today log: t_dec30 (3 pts) + rest (2 pts) = 5 pts
     makeLog({ date: '2026-12-30', task_id: 'MANUAL', action_type: 'REST', qual_tag: 'Peace Protected', impact_points: 2 }),
   ];
 
   assert.equal(isSyntheticSeedEntry(wellnessLog[0]), true);
-  assert.equal(isSyntheticSeedEntry(wellnessLog[4]), false);
+  assert.equal(isSyntheticSeedEntry(wellnessLog[2]), false);
 
-  const customWeights: FairMeterWeights = {
-    energyRefunded: 3,
-    strategicLeverage: 3,
-    peaceProtected: 3,
-    fulfillmentLived: 3,
-  };
   const history = getCompletedHistory({ tasks, wellnessLog }, nowMs);
-  const live = computeTodayFairMeter({ wellnessLog, configRadar: [] }, history, customWeights, nowMs);
-  const series = buildDailyFairMeterSeries({ tasks, wellnessLog, configRadar: [] }, history, customWeights, nowMs, live);
+  const live = computeTodayFairMeter({ wellnessLog, configRadar: [] }, history, DEFAULT_WEIGHTS, nowMs);
+  const series = buildDailyFairMeterSeries({ tasks, wellnessLog, configRadar: [] }, history, DEFAULT_WEIGHTS, nowMs, live);
 
   assert.deepEqual(
     series.map((p) => p.dateKey),
-    ['2026-12-26', '2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30'],
+    ['2026-12-25', '2026-12-26', '2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30'],
   );
 
-  // Dec 26 reconstructed (3 + 2 = 5 -> 50%)
+  // Dec 25 reconstructed (3 + 2 = 5 pts)
   assert.equal(series[0].source, 'reconstructed');
-  assert.equal(series[0].score, 50);
+  assert.equal(series[0].points, 5);
 
-  // Dec 27 neutral rest day (no punitive 0 crash)
-  assert.equal(series[1].source, 'rest');
-  assert.equal(series[1].score, null);
+  // Dec 26 legacy % snapshot ignored in favor of raw log reconstruction (2 pts)
+  assert.equal(series[1].source, 'reconstructed');
+  assert.equal(series[1].points, 2);
 
-  // Dec 28 locked snapshot overrides raw log
-  assert.equal(series[2].source, 'snapshot');
-  assert.equal(series[2].score, 75);
+  // Dec 27 neutral rest day
+  assert.equal(series[2].source, 'rest');
+  assert.equal(series[2].points, null);
 
-  // Dec 29 reconstructed (1 + 3 = 4 -> 40%)
-  assert.equal(series[3].source, 'reconstructed');
-  assert.equal(series[3].score, 40);
+  // Dec 28 pts-tagged snapshot overrides raw log
+  assert.equal(series[3].source, 'snapshot');
+  assert.equal(series[3].points, 14);
 
-  // Dec 30 always equals live Today score (50%), ignoring stale 12% snapshot
-  assert.equal(series[4].source, 'live');
-  assert.equal(series[4].isToday, true);
-  assert.equal(series[4].score, live.score);
-  assert.equal(series[4].score, 50);
+  // Dec 29 legacy % without raw logs scales cleanly to 8 pts
+  assert.equal(series[4].source, 'reconstructed');
+  assert.equal(series[4].points, 8);
 
-  // Adjusting weights scales reconstructed scores and Today's live score consistently
+  // Dec 30 always equals live Today points (5 pts), ignoring stale 12 pts snapshot
+  assert.equal(series[5].source, 'live');
+  assert.equal(series[5].isToday, true);
+  assert.equal(series[5].points, 5);
+
+  // Dynamic chart scaling uses peakPoints >= 10
+  const scale = computeDailyFairMeterScale(series);
+  assert.equal(scale.peakPoints, 14);
+  assert.equal(scale.maxPoints, 14);
+  assert.deepEqual(scale.ticks, [14, 7, 0]);
+
+  const lowScale = computeDailyFairMeterScale([{ points: 3 }, { points: null }, { points: 6 }]);
+  assert.equal(lowScale.peakPoints, 6);
+  assert.equal(lowScale.maxPoints, 10);
+  assert.deepEqual(lowScale.ticks, [10, 5, 0]);
+  assert.equal(computeDailyFairMeterBarHeight(null, lowScale.maxPoints, 90), 4);
+  assert.equal(computeDailyFairMeterBarHeight(5, lowScale.maxPoints, 90), 45);
+  assert.equal(computeDailyFairMeterBarHeight(10, lowScale.maxPoints, 90), 90);
+
+  // Adjusting weights scales reconstructed points and Today's live points consistently
   const boostedWeights: FairMeterWeights = {
     energyRefunded: 3,
     strategicLeverage: 5,
@@ -309,19 +343,19 @@ test('Daily Fair Meter series skips sys_* seed rows, reconstructs past days clea
     nowMs,
     boostedLive,
   );
-  // 3 * (5/3) + 2 = 7 -> 70%
-  assert.equal(boostedLive.score, 70);
-  assert.equal(boostedSeries[4].score, 70);
-  // Past locked snapshot remains untouched at 75
-  assert.equal(boostedSeries[2].score, 75);
+  // 3 * (5/3) + 2 = 7 pts
+  assert.equal(boostedLive.points, 7);
+  assert.equal(boostedSeries[5].points, 7);
+  // Past pts-tagged snapshot remains untouched at 14 pts
+  assert.equal(boostedSeries[3].points, 14);
 });
 
-test('Daily upsert deduplicates FAIR_METER_DAY rows in place and coalesces offline queued mutations', () => {
+test('Daily upsert deduplicates FAIR_METER_DAY rows without 100 cap, tags pts, and coalesces offline queued mutations', () => {
   const initial: WellnessLogItem[] = [
-    makeLog({ date: '2026-12-29', task_id: FAIR_METER_DAY_TASK_ID, action_type: FAIR_METER_DAY_ACTION, qual_tag: FAIR_METER_DAY_QUAL_TAG, impact_points: 60 }),
+    makeLog({ date: '2026-12-29', task_id: FAIR_METER_DAY_TASK_ID, action_type: FAIR_METER_DAY_ACTION, qual_tag: FAIR_METER_DAY_QUAL_TAG, impact_points: 60, notes: '' }),
     makeLog({ date: '2026-12-30', task_id: 'MANUAL', action_type: 'REST', qual_tag: 'Peace Protected', impact_points: 2 }),
-    makeLog({ date: '2026-12-30', task_id: FAIR_METER_DAY_TASK_ID, action_type: FAIR_METER_DAY_ACTION, qual_tag: FAIR_METER_DAY_QUAL_TAG, impact_points: 20 }),
-    makeLog({ date: '2026-12-30', task_id: FAIR_METER_DAY_TASK_ID, action_type: FAIR_METER_DAY_ACTION, qual_tag: FAIR_METER_DAY_QUAL_TAG, impact_points: 35 }),
+    makeLog({ date: '2026-12-30', task_id: FAIR_METER_DAY_TASK_ID, action_type: FAIR_METER_DAY_ACTION, qual_tag: FAIR_METER_DAY_QUAL_TAG, impact_points: 20, notes: '' }),
+    makeLog({ date: '2026-12-30', task_id: FAIR_METER_DAY_TASK_ID, action_type: FAIR_METER_DAY_ACTION, qual_tag: FAIR_METER_DAY_QUAL_TAG, impact_points: 35, notes: '70%' }),
   ];
 
   const updated = upsertDailyFairMeterInLog(initial, '2026-12-30', 142, '2026-W53');
@@ -329,7 +363,8 @@ test('Daily upsert deduplicates FAIR_METER_DAY rows in place and coalesces offli
     (e) => isFairMeterDayEntry(e) && e.date === '2026-12-30',
   );
   assert.equal(dec30Snapshots.length, 1);
-  assert.equal(dec30Snapshots[0].impact_points, 100); // clamped to 0..100
+  assert.equal(dec30Snapshots[0].impact_points, 142); // unbounded integer points (no 100 cap)
+  assert.equal(dec30Snapshots[0].notes, FAIR_METER_DAY_PTS_TAG);
   assert.equal(dec30Snapshots[0].task_id, FAIR_METER_DAY_TASK_ID);
   assert.equal(dec30Snapshots[0].qual_tag, FAIR_METER_DAY_QUAL_TAG);
 
@@ -337,13 +372,14 @@ test('Daily upsert deduplicates FAIR_METER_DAY rows in place and coalesces offli
   assert.equal(updated.filter((e) => isFairMeterDayEntry(e) && e.date === '2026-12-29').length, 1);
   assert.equal(updated.filter((e) => e.action_type === 'REST').length, 1);
 
-  // Appending a brand-new date adds exactly one row
+  // Negative input clamps to 0
   const appended = upsertDailyFairMeterInLog(updated, '2026-12-31', -12, '2026-W53');
   const dec31Snapshots = appended.filter(
     (e) => isFairMeterDayEntry(e) && e.date === '2026-12-31',
   );
   assert.equal(dec31Snapshots.length, 1);
   assert.equal(dec31Snapshots[0].impact_points, 0);
+  assert.equal(dec31Snapshots[0].notes, FAIR_METER_DAY_PTS_TAG);
 
   // Offline mutation queue coalesces repeated UPSERT_DAILY_FAIR_METER entries for the same date
   const m1: QueuedMutation = {
@@ -355,19 +391,19 @@ test('Daily upsert deduplicates FAIR_METER_DAY rows in place and coalesces offli
   const m2: QueuedMutation = {
     id: 'q2',
     action: 'UPSERT_DAILY_FAIR_METER',
-    payload: buildUpsertDailyFairMeterPayload('2026-12-30', 30, '2026-W53'),
+    payload: buildUpsertDailyFairMeterPayload('2026-12-30', 6, '2026-W53'),
     createdAt: '2026-12-30T10:01:00.000Z',
   };
   const m3: QueuedMutation = {
     id: 'q3',
     action: 'UPSERT_DAILY_FAIR_METER',
-    payload: buildUpsertDailyFairMeterPayload('2026-12-30', 55, '2026-W53'),
+    payload: buildUpsertDailyFairMeterPayload('2026-12-30', 11, '2026-W53'),
     createdAt: '2026-12-30T10:02:00.000Z',
   };
   const m4: QueuedMutation = {
     id: 'q4',
     action: 'UPSERT_DAILY_FAIR_METER',
-    payload: buildUpsertDailyFairMeterPayload('2026-12-31', 20, '2026-W53'),
+    payload: buildUpsertDailyFairMeterPayload('2026-12-31', 4, '2026-W53'),
     createdAt: '2026-12-31T00:05:00.000Z',
   };
 
@@ -379,11 +415,12 @@ test('Daily upsert deduplicates FAIR_METER_DAY rows in place and coalesces offli
 
   assert.equal(queue.length, 3);
   assert.equal(queue[1].id, 'q3');
-  assert.equal(queue[1].payload.impact_points, 55);
+  assert.equal(queue[1].payload.impact_points, 11);
+  assert.equal(queue[1].payload.notes, FAIR_METER_DAY_PTS_TAG);
   assert.equal(queue[2].id, 'q4');
 });
 
-test('Demo snapshot produces a valid Daily Fair Meter series skipping sys_* seed rows and matching live Today score', () => {
+test('Demo snapshot produces a valid points-only Daily Fair Meter series skipping sys_* seed rows and matching live Today points', () => {
   const demo = createDemoSnapshot();
   const nowMs = Date.parse(demo.timestamp);
   const todayKey = getRomeDateKey(nowMs);
@@ -399,8 +436,8 @@ test('Demo snapshot produces a valid Daily Fair Meter series skipping sys_* seed
   assert.equal(todayPt.dateKey, todayKey);
   assert.equal(todayPt.isToday, true);
   assert.equal(todayPt.source, 'live');
-  assert.equal(todayPt.score, live.score);
+  assert.equal(todayPt.points, live.points);
   assert.ok(series.some((pt) => pt.source === 'snapshot'));
   assert.ok(series.some((pt) => pt.source === 'reconstructed'));
-  assert.ok(series.some((pt) => pt.source === 'rest' && pt.score === null));
+  assert.ok(series.some((pt) => pt.source === 'rest' && pt.points === null));
 });

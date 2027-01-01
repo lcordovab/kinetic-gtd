@@ -744,20 +744,36 @@ test('4-language picker falls back gracefully: active lang -> EN -> legacy colum
   assert.equal(getPriceWatchNotes(pw, 'EN'), 'Legacy Notes');
 });
 
-test('Primary navigation tab order matches spec and has non-empty labels in all 4 locales', () => {
+test('Primary navigation tab order matches spec and has exact Core labels with zero % in Wellness Fair Meter copy', () => {
   assert.deepEqual(PRIMARY_TAB_ORDER, ['wellness', 'autopilot', 'gatekeeper', 'execute', 'focus']);
   assert.equal(PRIMARY_TAB_ORDER[0], 'wellness');
+
+  const expectedCore: Record<string, string> = {
+    en: 'Core',
+    it: 'Nucleo',
+    es: 'Núcleo',
+    pt: 'Núcleo',
+  };
 
   const baseDir = path.resolve(process.cwd(), 'src/locales');
   for (const lang of ['en', 'it', 'es', 'pt']) {
     const json = JSON.parse(fs.readFileSync(path.join(baseDir, `${lang}.json`), 'utf8')) as {
       nav?: Record<string, string>;
+      autopilot?: Record<string, unknown>;
+      wellness?: Record<string, unknown>;
     };
     assert.ok(json.nav, `Missing nav object in ${lang}.json`);
     for (const id of PRIMARY_TAB_ORDER) {
       const label = json.nav?.[id];
       assert.equal(typeof label, 'string', `Missing nav.${id} in ${lang}.json`);
       assert.ok(label.trim().length > 0, `Empty nav.${id} in ${lang}.json`);
+    }
+    assert.equal(json.nav?.autopilot, expectedCore[lang]);
+    assert.equal(json.autopilot?.title, expectedCore[lang]);
+    for (const [k, v] of Object.entries(json.wellness ?? {})) {
+      if ((k.startsWith('fairMeter') || k.startsWith('dailyMeter')) && typeof v === 'string') {
+        assert.equal(v.includes('%'), false, `Unexpected % in ${lang}.wellness.${k}: ${v}`);
+      }
     }
   }
 });

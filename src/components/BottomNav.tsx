@@ -1,10 +1,11 @@
 import React from 'react';
-import { HeartPulse, Zap, Shield, Repeat, Wind } from 'lucide-react';
+import { HeartPulse, Zap, Shield, Compass, Wind, Lock } from 'lucide-react';
 import { PRIMARY_TAB_ORDER, type TabId } from '../types/gtd';
 import { useI18n } from '../lib/i18n';
 
 interface BottomNavProps {
   activeTab: TabId;
+  coreGateUnlocked?: boolean;
   onSelect: (tab: TabId) => void;
 }
 
@@ -13,7 +14,7 @@ const TAB_META: Record<
   { icon: React.ComponentType<{ className?: string }>; labelKey: string }
 > = {
   wellness: { icon: HeartPulse, labelKey: 'nav.wellness' },
-  autopilot: { icon: Repeat, labelKey: 'nav.autopilot' },
+  autopilot: { icon: Compass, labelKey: 'nav.autopilot' },
   gatekeeper: { icon: Shield, labelKey: 'nav.gatekeeper' },
   execute: { icon: Zap, labelKey: 'nav.execute' },
   focus: { icon: Wind, labelKey: 'nav.focus' },
@@ -21,7 +22,11 @@ const TAB_META: Record<
 
 const ITEMS = PRIMARY_TAB_ORDER.map((id) => ({ id, ...TAB_META[id] }));
 
-export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelect }) => {
+export const BottomNav: React.FC<BottomNavProps> = ({
+  activeTab,
+  coreGateUnlocked = true,
+  onSelect,
+}) => {
   const { t } = useI18n();
 
   return (
@@ -30,6 +35,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelect }) => 
         {ITEMS.map((item) => {
           const Icon = item.icon;
           const active = activeTab === item.id;
+          const showCoreDot = !coreGateUnlocked && item.id === 'autopilot';
+          const showGateLock = !coreGateUnlocked && item.id === 'gatekeeper';
           return (
             <button
               key={item.id}
@@ -40,7 +47,21 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelect }) => 
                 active ? 'text-accent bg-tealsoft-bg/60' : 'text-ink-soft hover:text-ink'
               }`}
             >
-              <Icon className="w-5 h-5" />
+              <span className="relative inline-flex">
+                <Icon className="w-5 h-5" />
+                {showCoreDot && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-amberwarm-text ring-2 ring-surface"
+                  />
+                )}
+                {showGateLock && (
+                  <Lock
+                    aria-hidden="true"
+                    className="absolute -top-1 -right-2 w-3 h-3 text-amberwarm-text bg-surface rounded-full p-0.5"
+                  />
+                )}
+              </span>
               <span className="text-[9.5px] font-bold leading-none whitespace-nowrap">
                 {t(item.labelKey)}
               </span>

@@ -1,8 +1,19 @@
 import React, { useState } from 'react';
-import { X, RefreshCw, Lock, Smartphone, ShieldAlert, History, ChevronRight } from 'lucide-react';
-import type { Lang, LocalPrefs, SyncState, VaultCredentials } from '../types/gtd';
+import {
+  X,
+  RefreshCw,
+  Lock,
+  Smartphone,
+  ShieldAlert,
+  History,
+  ChevronRight,
+  SlidersHorizontal,
+  ShieldCheck,
+} from 'lucide-react';
+import type { FairMeterWeights, Lang, LocalPrefs, SyncState, VaultCredentials } from '../types/gtd';
 import { useI18n } from '../lib/i18n';
 import { maskEndpoint } from '../lib/vault';
+import { getRomeDateKey } from '../lib/sheetsApi';
 
 interface SettingsModalProps {
   open: boolean;
@@ -10,6 +21,7 @@ interface SettingsModalProps {
   creds: VaultCredentials | null;
   syncState: SyncState;
   prefs: LocalPrefs;
+  nowMs: number;
   completedCount: number;
   onOpenCompleted: () => void;
   onUpdatePrefs: (patch: Partial<LocalPrefs>) => void;
@@ -19,12 +31,20 @@ interface SettingsModalProps {
 
 const LANGS: Lang[] = ['EN', 'IT', 'ES', 'PT'];
 
+const WEIGHT_ROWS: { key: keyof FairMeterWeights; labelKey: string; color: string }[] = [
+  { key: 'energyRefunded', labelKey: 'tags.energyRefunded', color: 'accent-emerald-600' },
+  { key: 'strategicLeverage', labelKey: 'tags.strategicLeverage', color: 'accent-indigo-600' },
+  { key: 'peaceProtected', labelKey: 'tags.peaceProtected', color: 'accent-teal-600' },
+  { key: 'fulfillmentLived', labelKey: 'tags.fulfillmentLived', color: 'accent-amber-600' },
+];
+
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   open,
   onClose,
   creds,
   syncState,
   prefs,
+  nowMs,
   completedCount,
   onOpenCompleted,
   onUpdatePrefs,
@@ -35,6 +55,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [confirmLock, setConfirmLock] = useState(false);
 
   if (!open) return null;
+
+  const todayKey = getRomeDateKey(nowMs);
+  const coreGatePausedToday = Boolean(todayKey && prefs.coreGateOverrideDate === todayKey);
 
   return (
     <div className="fixed inset-0 z-50 bg-ink/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-3">
@@ -130,6 +153,91 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               {t('settings.morningActive')}
             </button>
           </div>
+        </div>
+
+        {/* Fair Meter Weights */}
+        <div className="rounded-2xl bg-canvas border border-hairline p-3.5 space-y-2.5">
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-ink-muted uppercase tracking-wide">
+              <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+              <span>{t('settings.fairMeterWeights')}</span>
+            </div>
+            <p className="text-[11px] text-ink-soft leading-snug">
+              {t('settings.fairMeterWeightsSub')}
+            </p>
+          </div>
+          <div className="space-y-2.5 pt-1">
+            {WEIGHT_ROWS.map((row) => (
+              <div key={row.key} className="space-y-1">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-ink">{t(row.labelKey)}</span>
+                  <span className="font-bold text-ink-muted tabular-nums">
+                    {prefs.fairMeterWeights[row.key]}x
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={1}
+                  max={5}
+                  step={1}
+                  value={prefs.fairMeterWeights[row.key]}
+                  onChange={(e) =>
+                    onUpdatePrefs({
+                      fairMeterWeights: {
+                        ...prefs.fairMeterWeights,
+                        [row.key]: Number(e.target.value),
+                      },
+                    })
+                  }
+                  className={`w-full h-2 rounded-lg cursor-pointer ${row.color}`}
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Core Gate Emergency Override */}
+        <div className="rounded-2xl bg-canvas border border-hairline p-3.5 space-y-2.5">
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-ink-muted uppercase tracking-wide">
+              {coreGatePausedToday ? (
+                <Lock className="w-3.5 h-3.5 text-amberwarm-text shrink-0" />
+              ) : (
+                <ShieldCheck className="w-3.5 h-3.5 text-sage-text shrink-0" />
+              )}
+              <span>{t('settings.coreGateTitle')}</span>
+            </div>
+            <p className="text-[11px] text-ink-soft leading-snug">
+              {t('settings.coreGateSub')}
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-pressed={coreGatePausedToday}
+            onClick={() =>
+              onUpdatePrefs({
+                coreGateOverrideDate: coreGatePausedToday ? undefined : todayKey,
+              })
+            }
+            className={`w-full min-h-[44px] px-3 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 transition-colors ${
+              coreGatePausedToday
+                ? 'bg-amberwarm-bg border-amberwarm-border text-amberwarm-text'
+                : 'bg-surface border-hairline text-ink hover:border-accent/40'
+            }`}
+          >
+            <span>{t('settings.coreGatePauseToggle')}</span>
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                coreGatePausedToday
+                  ? 'bg-surface border-amberwarm-border text-amberwarm-text'
+                  : 'bg-sage-bg border-sage-border text-sage-text'
+              }`}
+            >
+              {coreGatePausedToday
+                ? t('settings.coreGatePausedState')
+                : t('settings.coreGateActiveState')}
+            </span>
+          </button>
         </div>
 
         {/* Completed History */}

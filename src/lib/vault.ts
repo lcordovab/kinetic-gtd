@@ -62,6 +62,18 @@ export function getStorageKeys() {
   return { CACHE_KEY, QUEUE_KEY, PREFS_KEY };
 }
 
+function sanitizeIsoDateKey(val: unknown): string | undefined {
+  return typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val.trim())
+    ? val.trim()
+    : undefined;
+}
+
+function sanitizeIsoWeekKey(val: unknown): string | undefined {
+  return typeof val === 'string' && /^\d{4}-W\d{2}$/.test(val.trim())
+    ? val.trim()
+    : undefined;
+}
+
 function sanitizeLocalPrefs(raw: Record<string, unknown>): LocalPrefs {
   // Never hydrate or persist a time window/horizon so the app always opens on Today.
   const {
@@ -70,12 +82,21 @@ function sanitizeLocalPrefs(raw: Record<string, unknown>): LocalPrefs {
     completedWindow: _ignoredCompletedWindow,
     activeWindow: _ignoredActiveWindow,
     installmentsPaid: _ignoredInstallments,
+    coreGateOverrideDate,
+    lastCoreResetDate,
+    lastCoreWeeklyResetWeek,
     ...rest
   } = raw;
   const parsed = rest as Partial<LocalPrefs>;
+  const cleanOverrideDate = sanitizeIsoDateKey(coreGateOverrideDate);
+  const cleanLastResetDate = sanitizeIsoDateKey(lastCoreResetDate);
+  const cleanLastWeeklyResetWeek = sanitizeIsoWeekKey(lastCoreWeeklyResetWeek);
   return {
     ...DEFAULT_PREFS,
     ...parsed,
+    ...(cleanOverrideDate ? { coreGateOverrideDate: cleanOverrideDate } : {}),
+    ...(cleanLastResetDate ? { lastCoreResetDate: cleanLastResetDate } : {}),
+    ...(cleanLastWeeklyResetWeek ? { lastCoreWeeklyResetWeek: cleanLastWeeklyResetWeek } : {}),
     fairMeterWeights: {
       ...DEFAULT_PREFS.fairMeterWeights,
       ...(parsed.fairMeterWeights || {}),

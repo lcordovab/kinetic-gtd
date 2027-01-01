@@ -858,11 +858,12 @@ export function createDemoSnapshot(): KineticSnapshot {
       // Real recent activity & daily snapshots (day -3 intentionally left open as neutral rest day)
       { date: dateOnly(-5), week_label: weekOf(-5), task_id: 'MANUAL', action_type: 'REST', qual_tag: 'Peace Protected', impact_points: 2, notes: 'Calm morning reset' },
       { date: dateOnly(-5), week_label: weekOf(-5), task_id: 'demo_hist_1', action_type: 'COMPLETION', qual_tag: 'Energy Refunded', impact_points: 3, notes: 'Cleared recurring bill check' },
-      { date: dateOnly(-4), week_label: weekOf(-4), task_id: 'DAILY_METER', action_type: 'FAIR_METER_DAY', qual_tag: 'Daily Meter', impact_points: 70, notes: '' },
+      { date: dateOnly(-4), week_label: weekOf(-4), task_id: 'DAILY_METER', action_type: 'FAIR_METER_DAY', qual_tag: 'Daily Meter', impact_points: 7, notes: 'pts' },
       { date: dateOnly(-2), week_label: weekOf(-2), task_id: 'demo_hist_2', action_type: 'COMPLETION', qual_tag: 'Strategic Leverage', impact_points: 3, notes: 'Drafted outreach outline' },
       { date: dateOnly(-2), week_label: weekOf(-2), task_id: 'MANUAL', action_type: 'FULFILLMENT', qual_tag: 'Fulfillment Lived', impact_points: 2, notes: 'Evening walk' },
-      { date: dateOnly(-1), week_label: weekOf(-1), task_id: 'DAILY_METER', action_type: 'FAIR_METER_DAY', qual_tag: 'Daily Meter', impact_points: 80, notes: '' },
+      { date: dateOnly(-1), week_label: weekOf(-1), task_id: 'DAILY_METER', action_type: 'FAIR_METER_DAY', qual_tag: 'Daily Meter', impact_points: 9, notes: 'pts' },
       { date: dateOnly(0), week_label: weekOf(0), task_id: 'demo_010', action_type: 'COMPLETION', qual_tag: 'Energy Refunded', impact_points: 3, notes: 'Confirm monthly utility auto-debit receipt' },
+      { date: dateOnly(0), week_label: weekOf(0), task_id: 'PRJ-AutoBills', action_type: 'SIMPLIFY', qual_tag: 'Peace Protected', impact_points: 3, notes: 'Automated Utility Billing → Auto-Pay' },
     ],
     priceWatch: [
       {

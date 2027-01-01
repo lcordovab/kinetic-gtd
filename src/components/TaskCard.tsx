@@ -27,6 +27,8 @@ interface TaskCardProps {
   isHero?: boolean;
   isPinned?: boolean;
   defaultKitOpen?: boolean;
+  coreLocked?: boolean;
+  onGoToCore?: () => void;
   onUnpin?: () => void;
   onComplete: (task: TaskItem) => void;
   onWait: (task: TaskItem) => void;
@@ -39,6 +41,8 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   isHero = false,
   isPinned = false,
   defaultKitOpen = false,
+  coreLocked = false,
+  onGoToCore,
   onUnpin,
   onComplete,
   onWait,
@@ -129,6 +133,12 @@ export const TaskCard: React.FC<TaskCardProps> = ({
             <Clock className="w-3 h-3" />
             {t('common.minutesShort', { mins: task.time_mins })}
           </span>
+          {coreLocked && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amberwarm-bg text-amberwarm-text border border-amberwarm-border text-[10px] font-bold">
+              <Lock className="w-3 h-3 shrink-0" />
+              {task.project_code} · {t('coreGate.projectLockedPill')}
+            </span>
+          )}
           {task.burn_rate_eur_wk > 0 && (
             <span className="px-2 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-[10px] font-bold text-amberwarm-text tabular-nums">
               {t('common.eurWeek', { amount: task.burn_rate_eur_wk })}
@@ -292,21 +302,23 @@ export const TaskCard: React.FC<TaskCardProps> = ({
                       )}
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDraftFields(
-                        task.kit_fields.length > 0
-                          ? task.kit_fields.map((f) => ({ ...f }))
-                          : [{ label: '', val: '' }],
-                      );
-                      setEditing(true);
-                    }}
-                    className="min-h-[44px] px-3 rounded-xl bg-surface border border-hairline text-ink-muted text-xs font-bold flex items-center justify-center gap-1.5"
-                  >
-                    <Edit3 className="w-3.5 h-3.5" />
-                    {t('execute.kitEdit')}
-                  </button>
+                  {!coreLocked && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDraftFields(
+                          task.kit_fields.length > 0
+                            ? task.kit_fields.map((f) => ({ ...f }))
+                            : [{ label: '', val: '' }],
+                        );
+                        setEditing(true);
+                      }}
+                      className="min-h-[44px] px-3 rounded-xl bg-surface border border-hairline text-ink-muted text-xs font-bold flex items-center justify-center gap-1.5"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      {t('execute.kitEdit')}
+                    </button>
+                  )}
                 </div>
               </>
             ) : (
@@ -380,24 +392,42 @@ export const TaskCard: React.FC<TaskCardProps> = ({
       </div>
 
       {/* Actions */}
-      <div className="grid grid-cols-2 gap-2 pt-1">
-        <button
-          type="button"
-          onClick={() => onComplete(task)}
-          className="min-h-[46px] rounded-2xl bg-accent hover:bg-accent-hover text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm"
-        >
-          <Check className="w-4 h-4" />
-          {t('execute.completeBtn')}
-        </button>
-        <button
-          type="button"
-          onClick={() => onWait(task)}
-          className="min-h-[46px] rounded-2xl bg-canvas border border-hairline hover:bg-surface text-ink-muted text-xs font-bold flex items-center justify-center gap-1.5"
-        >
-          <PauseCircle className="w-4 h-4" />
-          {t('execute.waitBtn')}
-        </button>
-      </div>
+      {coreLocked ? (
+        <div className="pt-1 flex items-center justify-between gap-2 rounded-2xl bg-amberwarm-bg/70 border border-amberwarm-border px-3 py-2.5">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold text-amberwarm-text min-w-0">
+            <Lock className="w-3.5 h-3.5 shrink-0" />
+            <span className="leading-snug">{t('coreGate.taskLockedHint')}</span>
+          </div>
+          {onGoToCore && (
+            <button
+              type="button"
+              onClick={onGoToCore}
+              className="shrink-0 min-h-[38px] px-3 rounded-xl bg-accent text-white text-[11px] font-bold whitespace-nowrap"
+            >
+              {t('coreGate.goToCoreBtn')}
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-2 pt-1">
+          <button
+            type="button"
+            onClick={() => onComplete(task)}
+            className="min-h-[46px] rounded-2xl bg-accent hover:bg-accent-hover text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm"
+          >
+            <Check className="w-4 h-4" />
+            {t('execute.completeBtn')}
+          </button>
+          <button
+            type="button"
+            onClick={() => onWait(task)}
+            className="min-h-[46px] rounded-2xl bg-canvas border border-hairline hover:bg-surface text-ink-muted text-xs font-bold flex items-center justify-center gap-1.5"
+          >
+            <PauseCircle className="w-4 h-4" />
+            {t('execute.waitBtn')}
+          </button>
+        </div>
+      )}
     </article>
   );
 };

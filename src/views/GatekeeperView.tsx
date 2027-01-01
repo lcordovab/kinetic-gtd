@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Check,
   Copy,
+  Lock,
   MessageSquare,
   Minimize2,
   Shield,
@@ -9,9 +10,10 @@ import {
   X,
   ArrowRightLeft,
 } from 'lucide-react';
-import type { KineticSnapshot, ProjectItem } from '../types/gtd';
+import type { CoreGateEvaluation, KineticSnapshot, ProjectItem } from '../types/gtd';
 import { useI18n } from '../lib/i18n';
 import {
+  getAutopilotTitle,
   getConfigValue,
   getProjectNextAction,
   getProjectOutcome,
@@ -23,6 +25,8 @@ import { copyText } from '../lib/clipboard';
 
 interface GatekeeperViewProps {
   snapshot: KineticSnapshot;
+  coreGate: CoreGateEvaluation;
+  onGoToCore: () => void;
   onSimplifyProject: (project: ProjectItem, taskId: string) => void;
   onActivateProject: (projectCode: string, deactivateCode?: string) => void;
   onToast: (msg: string) => void;
@@ -30,6 +34,8 @@ interface GatekeeperViewProps {
 
 export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
   snapshot,
+  coreGate,
+  onGoToCore,
   onSimplifyProject,
   onActivateProject,
   onToast,
@@ -53,7 +59,14 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
   const [tradeText, setTradeText] = useState('');
   const [tone, setTone] = useState<'warm' | 'direct' | 'exec'>('warm');
 
+  useEffect(() => {
+    if (!coreGate.unlocked && swapTarget) {
+      setSwapTarget(null);
+    }
+  }, [coreGate.unlocked, swapTarget]);
+
   const handleActivateClick = (proj: ProjectItem) => {
+    if (!coreGate.unlocked) return;
     if (activeProjects.length >= projectCap) {
       setSwapTarget(proj);
       setSelectedPause(activeProjects[0]?.code ?? '');
@@ -64,11 +77,18 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
   };
 
   const confirmSwap = () => {
-    if (!swapTarget || !selectedPause) return;
+    if (!coreGate.unlocked || !swapTarget || !selectedPause) return;
     onActivateProject(swapTarget.code, selectedPause);
     setSwapTarget(null);
     onToast(t('gatekeeper.swappedToast'));
   };
+
+  const windowLabel =
+    coreGate.window === 'morning'
+      ? t('coreGate.windowMorning')
+      : coreGate.window === 'midday'
+        ? t('coreGate.windowMidday')
+        : t('coreGate.windowEvening');
 
   const scriptKey =
     tone === 'warm'
@@ -95,6 +115,48 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
         <h1 className="text-xl font-extrabold text-ink tracking-tight">{t('gatekeeper.title')}</h1>
         <p className="text-xs text-ink-muted">{t('gatekeeper.subtitle')}</p>
       </div>
+
+      {/* Firm Core Gate Lock Panel */}
+      {!coreGate.unlocked && (
+        <section className="rounded-3xl bg-amberwarm-bg border border-amberwarm-border p-4 space-y-3 shadow-sm">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2 text-amberwarm-text min-w-0">
+              <Lock className="w-4 h-4 shrink-0" />
+              <h2 className="text-sm font-extrabold leading-snug">
+                {t('coreGate.gatekeeperLockedTitle')}
+              </h2>
+            </div>
+            <span className="px-2 py-0.5 rounded-full bg-surface border border-amberwarm-border text-amberwarm-text text-[10px] font-bold shrink-0">
+              {windowLabel}
+            </span>
+          </div>
+          <p className="text-xs text-amberwarm-text/90 leading-relaxed">
+            {t('coreGate.gatekeeperLockedBody', { window: windowLabel })}
+          </p>
+          <ul className="space-y-1.5">
+            {coreGate.missingItems.map((req) => (
+              <li
+                key={req.item.id}
+                className="flex items-center justify-between gap-2 rounded-2xl bg-surface/90 border border-amberwarm-border/70 px-3 py-2 text-xs"
+              >
+                <span className="font-bold text-ink truncate">
+                  {getAutopilotTitle(req.item, lang)}
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-[10px] font-extrabold tabular-nums shrink-0">
+                  {req.current}/{req.required}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            onClick={onGoToCore}
+            className="w-full min-h-[46px] rounded-2xl bg-accent hover:bg-accent-hover text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm"
+          >
+            <span>{t('coreGate.goToCoreBtn')}</span>
+          </button>
+        </section>
+      )}
 
       {/* 3-Project Cap Bar */}
       <section className="rounded-3xl bg-surface border border-hairline shadow-sm p-4 space-y-2.5">
@@ -228,10 +290,16 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
               </div>
               <button
                 type="button"
+                disabled={!coreGate.unlocked}
                 onClick={() => handleActivateClick(proj)}
-                className="min-h-[44px] px-3 rounded-xl bg-canvas border border-hairline text-xs font-bold text-accent shrink-0"
+                className={`min-h-[44px] px-3 rounded-xl border text-xs font-bold shrink-0 inline-flex items-center gap-1 ${
+                  coreGate.unlocked
+                    ? 'bg-canvas border-hairline text-accent'
+                    : 'bg-canvas border-hairline text-ink-soft opacity-60 cursor-not-allowed'
+                }`}
               >
-                {t('gatekeeper.activateBtn')}
+                {!coreGate.unlocked && <Lock className="w-3.5 h-3.5 shrink-0" />}
+                <span>{t('gatekeeper.activateBtn')}</span>
               </button>
             </div>
           ))}

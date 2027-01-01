@@ -62,6 +62,7 @@ interface WellnessTileDrawerProps {
   waiting: PartitionedWaitingItems;
   rawEnergyPct: number;
   nowMs: number;
+  coreGateUnlocked?: boolean;
   onClose: () => void;
   onPlugDrain: (task: TaskItem) => void;
   onSimplifyProject: (project: ProjectItem, taskId: string) => void;
@@ -206,6 +207,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
   waiting,
   rawEnergyPct,
   nowMs,
+  coreGateUnlocked = true,
   onClose,
   onPlugDrain,
   onSimplifyProject,
@@ -1012,7 +1014,9 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                               </div>
                               <button
                                 type="button"
+                                disabled={!coreGateUnlocked}
                                 onClick={() => {
+                                  if (!coreGateUnlocked) return;
                                   if (atCap) {
                                     onClose();
                                     onOpenGatekeeper();
@@ -1021,7 +1025,11 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                                     onToast(t('gatekeeper.swappedToast'));
                                   }
                                 }}
-                                className="shrink-0 min-h-[44px] px-3 rounded-xl bg-surface border border-hairline hover:border-accent/40 text-accent text-xs font-bold whitespace-nowrap"
+                                className={`shrink-0 min-h-[44px] px-3 rounded-xl border text-xs font-bold whitespace-nowrap ${
+                                  coreGateUnlocked
+                                    ? 'bg-surface border-hairline hover:border-accent/40 text-accent'
+                                    : 'bg-canvas border-hairline text-ink-soft opacity-60 cursor-not-allowed'
+                                }`}
                               >
                                 {atCap
                                   ? t('wellnessBreakdown.swapInGatekeeper')

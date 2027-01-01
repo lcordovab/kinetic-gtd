@@ -295,6 +295,27 @@ export interface FairMeterWeights {
   fulfillmentLived: number;
 }
 
+export type CoreGateWindow = 'morning' | 'midday' | 'evening';
+
+export interface CoreGateRequirement {
+  item: AutopilotItem;
+  current: number;
+  required: number;
+  target: number;
+  met: boolean;
+  dueHour?: number;
+}
+
+export interface CoreGateEvaluation {
+  unlocked: boolean;
+  window: CoreGateWindow;
+  romeHour: number;
+  dateKey: string;
+  requiredItems: CoreGateRequirement[];
+  missingItems: CoreGateRequirement[];
+  overriddenToday: boolean;
+}
+
 export interface LocalPrefs {
   activeLang: Lang;
   rawEnergyPct: number;
@@ -303,6 +324,9 @@ export interface LocalPrefs {
   eveningBrakeEnabled: boolean;
   fairMeterWeights: FairMeterWeights;
   stuckDraftTitle?: string;
+  coreGateOverrideDate?: string; // YYYY-MM-DD in Europe/Rome; expires at 00:00 Europe/Rome
+  lastCoreResetDate?: string; // YYYY-MM-DD in Europe/Rome
+  lastCoreWeeklyResetWeek?: string; // YYYY-Www ISO week in Europe/Rome
 }
 
 export type CompletedWindow = 'today' | '7d' | '30d';
@@ -310,8 +334,7 @@ export type DailyFairMeterSource = 'live' | 'snapshot' | 'reconstructed' | 'rest
 
 export interface DailyFairMeterPoint {
   dateKey: string; // YYYY-MM-DD in Europe/Rome
-  score: number | null; // 0..100 integer; null only for intermediate rest days
-  weightedPoints: number;
+  points: number | null; // non-negative integer points; null only for intermediate rest days
   source: DailyFairMeterSource;
   isToday: boolean;
   eventCount: number;
@@ -319,8 +342,7 @@ export interface DailyFairMeterPoint {
 
 export interface DailyFairMeterMetrics {
   dateKey: string;
-  score: number; // 0..100 integer
-  weightedPoints: number;
+  points: number; // non-negative integer points
   eventCount: number;
 }
 

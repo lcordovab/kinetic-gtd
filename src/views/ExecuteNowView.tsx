@@ -8,6 +8,7 @@ import {
   Clock,
   Eye,
   Heart,
+  Lock,
   Mail,
   PhoneCall,
   Sparkles,
@@ -15,11 +16,19 @@ import {
   Users,
   Utensils,
 } from 'lucide-react';
-import type { KineticSnapshot, KitField, LocalPrefs, TaskItem } from '../types/gtd';
+import type {
+  CoreGateEvaluation,
+  KineticSnapshot,
+  KitField,
+  LocalPrefs,
+  TaskItem,
+} from '../types/gtd';
 import { useI18n } from '../lib/i18n';
 import {
+  getAutopilotTitle,
   getConfigValue,
   getTaskTitle,
+  isProjectLinkedTask,
   parseMilestones,
   partitionExecuteTasks,
 } from '../lib/sheetsApi';
@@ -28,12 +37,14 @@ import { TaskCard } from '../components/TaskCard';
 interface ExecuteNowViewProps {
   snapshot: KineticSnapshot;
   prefs: LocalPrefs;
+  coreGate: CoreGateEvaluation;
   pinnedTaskId: string | null;
   openKitTaskId: string | null;
   waitCount: number;
   waitDueCount: number;
   waitRepliedCount?: number;
   waitDateReadyCount?: number;
+  onGoToCore: () => void;
   onUpdatePrefs: (patch: Partial<LocalPrefs>) => void;
   onPinTask: (taskId: string | null) => void;
   onCompleteTask: (task: TaskItem) => void;
@@ -82,12 +93,14 @@ function getHourMin(date: Date, timeZone: string): { h: number; m: number; md: s
 export const ExecuteNowView: React.FC<ExecuteNowViewProps> = ({
   snapshot,
   prefs,
+  coreGate,
   pinnedTaskId,
   openKitTaskId,
   waitCount,
   waitDueCount,
   waitRepliedCount = 0,
   waitDateReadyCount = 0,
+  onGoToCore,
   onUpdatePrefs,
   onPinTask,
   onCompleteTask,
@@ -370,6 +383,49 @@ export const ExecuteNowView: React.FC<ExecuteNowViewProps> = ({
 
       {/* Strictly 1 Hero Move + Max 2 Secondary Cards */}
       <section className="space-y-3">
+        {!coreGate.unlocked && visibleTasks.some((tk) => isProjectLinkedTask(tk)) && (
+          <div className="rounded-3xl bg-amberwarm-bg border border-amberwarm-border p-3.5 space-y-2.5 shadow-sm">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2 text-amberwarm-text min-w-0">
+                <Lock className="w-4 h-4 shrink-0" />
+                <div className="text-xs font-extrabold leading-snug">
+                  {t('coreGate.executeBannerTitle')}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onGoToCore}
+                className="shrink-0 min-h-[36px] px-3 rounded-xl bg-accent text-white text-[11px] font-bold whitespace-nowrap"
+              >
+                {t('coreGate.goToCoreBtn')}
+              </button>
+            </div>
+            <p className="text-[11px] text-amberwarm-text/90 leading-snug">
+              {t('coreGate.executeBannerBody', {
+                window:
+                  coreGate.window === 'morning'
+                    ? t('coreGate.windowMorning')
+                    : coreGate.window === 'midday'
+                      ? t('coreGate.windowMidday')
+                      : t('coreGate.windowEvening'),
+              })}
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {coreGate.missingItems.map((req) => (
+                <span
+                  key={req.item.id}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface border border-amberwarm-border/70 text-[10px] font-bold text-ink"
+                >
+                  <span className="truncate max-w-[180px]">{getAutopilotTitle(req.item, lang)}</span>
+                  <span className="text-amberwarm-text tabular-nums">
+                    {req.current}/{req.required}
+                  </span>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
         {visibleTasks.length === 0 ? (
           <div className="rounded-3xl bg-surface border border-hairline p-6 text-center text-sm text-ink-muted">
             {t('execute.emptyState')}
@@ -382,6 +438,8 @@ export const ExecuteNowView: React.FC<ExecuteNowViewProps> = ({
               isHero={idx === 0}
               isPinned={task.id === pinnedTaskId}
               defaultKitOpen={task.id === openKitTaskId}
+              coreLocked={!coreGate.unlocked && isProjectLinkedTask(task)}
+              onGoToCore={onGoToCore}
               onUnpin={task.id === pinnedTaskId ? () => onPinTask(null) : undefined}
               onComplete={onCompleteTask}
               onWait={onWaitTask}
@@ -408,31 +466,37 @@ export const ExecuteNowView: React.FC<ExecuteNowViewProps> = ({
 
         {shieldedOpen && (
           <div className="px-4 pb-4 space-y-2 border-t border-hairline pt-3">
-            {shieldedTasks.map(({ task, reasonKey }) => (
-              <div
-                key={task.id}
-                className="rounded-2xl bg-canvas border border-hairline p-3 flex items-start justify-between gap-2"
-              >
-                <div className="min-w-0">
-                  <div className="text-xs font-bold text-ink leading-snug">
-                    {getTaskTitle(task, lang)}
-                  </div>
-                  <div className="text-[11px] text-ink-soft mt-0.5">
-                    @{task.energy} · {t(reasonKey)}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onPinTask(task.id);
-                    setShieldedOpen(false);
-                  }}
-                  className="min-h-[44px] px-2.5 rounded-xl bg-surface border border-hairline text-[10px] font-bold text-accent shrink-0"
+            {shieldedTasks.map(({ task, reasonKey }) => {
+              const isTaskCoreLocked = !coreGate.unlocked && isProjectLinkedTask(task);
+              return (
+                <div
+                  key={task.id}
+                  className="rounded-2xl bg-canvas border border-hairline p-3 flex items-start justify-between gap-2"
                 >
-                  {t('execute.pinNow')}
-                </button>
-              </div>
-            ))}
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-ink leading-snug">
+                      {isTaskCoreLocked && (
+                        <Lock className="w-3.5 h-3.5 text-amberwarm-text shrink-0" />
+                      )}
+                      <span className="min-w-0 break-words">{getTaskTitle(task, lang)}</span>
+                    </div>
+                    <div className="text-[11px] text-ink-soft mt-0.5">
+                      @{task.energy} · {t(reasonKey)}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onPinTask(task.id);
+                      setShieldedOpen(false);
+                    }}
+                    className="min-h-[44px] px-2.5 rounded-xl bg-surface border border-hairline text-[10px] font-bold text-accent shrink-0"
+                  >
+                    {t('execute.pinNow')}
+                  </button>
+                </div>
+              );
+            })}
           </div>
         )}
       </section>

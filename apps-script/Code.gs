@@ -935,10 +935,11 @@ function doPost(e) {
         return jsonResponse({ status: "error", message: "Missing Wellness_Log sheet." });
       }
       var targetFmDate = formatDateOnly(data.date || new Date(), ROME_TZ);
-      var rawFmScore = Number(data.impact_points);
-      var fmScore = isFinite(rawFmScore) ? Math.max(0, Math.min(100, Math.round(rawFmScore))) : 0;
+      var rawFmPoints = Number(data.impact_points);
+      var fmPoints = isFinite(rawFmPoints) ? Math.max(0, Math.round(rawFmPoints)) : 0;
       var fmWeekLabel = String(data.week_label || "W-ACTUAL").trim();
-      var fmNotes = String(data.notes || "").trim();
+      var fmNotes = data.notes !== undefined ? String(data.notes || "").trim() : "pts";
+      if (!fmNotes) fmNotes = "pts";
 
       var fmData = fmSheet.getDataRange().getValues();
       var fmHeaders = fmData.length > 0 ? fmData[0] : [];
@@ -978,14 +979,12 @@ function doPost(e) {
         fmSheet.getRange(rowNum, fmTaskCol + 1).setValue("DAILY_METER");
         fmSheet.getRange(rowNum, fmActionCol + 1).setValue("FAIR_METER_DAY");
         fmSheet.getRange(rowNum, fmTagCol + 1).setValue("Daily Meter");
-        fmSheet.getRange(rowNum, fmPointsCol + 1).setValue(fmScore);
-        if (data.notes !== undefined) {
-          fmSheet.getRange(rowNum, fmNotesCol + 1).setValue(fmNotes);
-        }
+        fmSheet.getRange(rowNum, fmPointsCol + 1).setValue(fmPoints);
+        fmSheet.getRange(rowNum, fmNotesCol + 1).setValue(fmNotes);
         return jsonResponse({
           status: "success",
           date: targetFmDate,
-          impact_points: fmScore,
+          impact_points: fmPoints,
           updated: true
         });
       }
@@ -1007,7 +1006,7 @@ function doPost(e) {
       newFmRow[fmTaskCol] = "DAILY_METER";
       newFmRow[fmActionCol] = "FAIR_METER_DAY";
       newFmRow[fmTagCol] = "Daily Meter";
-      newFmRow[fmPointsCol] = fmScore;
+      newFmRow[fmPointsCol] = fmPoints;
       newFmRow[fmNotesCol] = fmNotes;
       fmSheet.appendRow(newFmRow);
       setDateOnlyCell(fmSheet, fmSheet.getLastRow(), fmDateCol + 1, targetFmDate);
@@ -1015,7 +1014,7 @@ function doPost(e) {
       return jsonResponse({
         status: "success",
         date: targetFmDate,
-        impact_points: fmScore,
+        impact_points: fmPoints,
         updated: false
       });
     }

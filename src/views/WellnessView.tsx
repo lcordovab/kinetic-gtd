@@ -7,7 +7,6 @@ import {
   Flame,
   History,
   Hourglass,
-  SlidersHorizontal,
   Sparkles,
   TrendingUp,
   Zap,
@@ -16,7 +15,6 @@ import type {
   CompletedWindow,
   DailyFairMeterMetrics,
   DailyFairMeterPoint,
-  FairMeterWeights,
   GroupedCompletedHistory,
   KineticSnapshot,
   PartitionedWaitingItems,
@@ -26,6 +24,8 @@ import type {
 } from '../types/gtd';
 import { useI18n } from '../lib/i18n';
 import {
+  computeDailyFairMeterBarHeight,
+  computeDailyFairMeterScale,
   filterWellnessLogByWindow,
   formatDailyMeterDateLabel,
   formatWaitingShortDate,
@@ -44,7 +44,6 @@ interface WellnessViewProps {
   completedHistory: GroupedCompletedHistory;
   waiting: PartitionedWaitingItems;
   rawEnergyPct: number;
-  weights: FairMeterWeights;
   liveFairMeter: DailyFairMeterMetrics;
   dailyFairMeterSeries: DailyFairMeterPoint[];
   nowMs: number;
@@ -52,7 +51,6 @@ interface WellnessViewProps {
   onOpenCompleted: (window: CompletedWindow) => void;
   onOpenTile: (tile: WellnessTileKey) => void;
   onOpenWaitingTab: (tab: WaitingType) => void;
-  onUpdateWeights: (w: FairMeterWeights) => void;
   onLogRest: () => void;
   onPlugDrain: (task: TaskItem) => void;
 }
@@ -64,14 +62,13 @@ const CHART_PLOT_H = CHART_BOTTOM - CHART_TOP;
 const CHART_Y_AXIS_W = 28;
 const CHART_RIGHT_PAD = 8;
 const SCROLL_THRESHOLD_DAYS = 10;
-const SCROLL_SLOT_W = 40;
+const SCROLL_SLOT_W = 44;
 
 export const WellnessView: React.FC<WellnessViewProps> = ({
   snapshot,
   completedHistory: _completedHistory,
   waiting,
   rawEnergyPct,
-  weights,
   liveFairMeter,
   dailyFairMeterSeries,
   nowMs,
@@ -79,12 +76,10 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
   onOpenCompleted,
   onOpenTile,
   onOpenWaitingTab,
-  onUpdateWeights,
   onLogRest,
   onPlugDrain,
 }) => {
   const { lang, t } = useI18n();
-  const [editingWeights, setEditingWeights] = useState(false);
   const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
   const chartScrollRef = useRef<HTMLDivElement | null>(null);
 
@@ -133,14 +128,15 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
     return [
       {
         dateKey: liveFairMeter.dateKey,
-        score: liveFairMeter.score,
-        weightedPoints: liveFairMeter.weightedPoints,
+        points: liveFairMeter.points,
         source: 'live',
         isToday: true,
         eventCount: liveFairMeter.eventCount,
       },
     ];
   }, [dailyFairMeterSeries, liveFairMeter]);
+
+  const chartScale = useMemo(() => computeDailyFairMeterScale(series), [series]);
 
   const isScrollableChart = series.length > SCROLL_THRESHOLD_DAYS;
   const chartPlotW = isScrollableChart
@@ -174,13 +170,13 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
   const scoredLinePoints = useMemo(() => {
     return series
       .map((pt, idx) => {
-        if (pt.score === null) return null;
+        if (pt.points === null) return null;
         const cx = CHART_Y_AXIS_W + idx * slotW + slotW / 2;
-        const y = CHART_BOTTOM - (pt.score / 100) * CHART_PLOT_H;
+        const y = CHART_BOTTOM - (pt.points / chartScale.maxPoints) * CHART_PLOT_H;
         return `${cx},${y}`;
       })
       .filter((p): p is string => p !== null);
-  }, [series, slotW]);
+  }, [series, slotW, chartScale.maxPoints]);
 
   const formatSourceLabel = (source: DailyFairMeterPoint['source']): string => {
     if (source === 'live') return t('wellness.dailyMeterSourceLive');
@@ -196,13 +192,6 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
       : rawEnergyPct <= 70
         ? t('wellness.coachMid')
         : t('wellness.coachHigh');
-
-  const weightRows: { key: keyof FairMeterWeights; labelKey: string; color: string }[] = [
-    { key: 'energyRefunded', labelKey: 'tags.energyRefunded', color: 'accent-emerald-600' },
-    { key: 'strategicLeverage', labelKey: 'tags.strategicLeverage', color: 'accent-indigo-600' },
-    { key: 'peaceProtected', labelKey: 'tags.peaceProtected', color: 'accent-teal-600' },
-    { key: 'fulfillmentLived', labelKey: 'tags.fulfillmentLived', color: 'accent-amber-600' },
-  ];
 
   const todayLabel = t('completed.windowToday');
 
@@ -244,24 +233,11 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
             <div className="text-xs font-bold text-ink-muted uppercase tracking-wide">
               {t('wellness.fairMeterTitle')}
             </div>
-            <div className="flex items-baseline gap-2">
-              <div className="text-2xl font-extrabold text-ink tabular-nums">
-                {t('wellness.fairMeterPercent', { pct: liveFairMeter.score })}
-              </div>
-              <span className="text-xs font-bold text-ink-muted tabular-nums">
-                {t('wellness.fairMeterPoints', { pts: liveFairMeter.weightedPoints })}
-              </span>
+            <div className="text-2xl font-extrabold text-ink tabular-nums">
+              {t('wellness.fairMeterPoints', { pts: liveFairMeter.points })}
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setEditingWeights((v) => !v)}
-              className="min-h-[44px] px-3 rounded-xl bg-canvas border border-hairline text-xs font-bold text-ink-muted flex items-center gap-1"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              {t('wellness.fairMeterEdit')}
-            </button>
             <button
               type="button"
               onClick={onLogRest}
@@ -276,7 +252,9 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
         <div className="w-full h-2 rounded-full bg-canvas border border-hairline overflow-hidden">
           <div
             className="h-full rounded-full bg-accent transition-all duration-300"
-            style={{ width: `${Math.max(0, Math.min(100, liveFairMeter.score))}%` }}
+            style={{
+              width: `${Math.max(0, Math.min(100, (liveFairMeter.points / chartScale.maxPoints) * 100))}%`,
+            }}
           />
         </div>
 
@@ -284,30 +262,6 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
           <CheckCircle2 className="w-3.5 h-3.5 text-sage-text shrink-0" />
           <span>{t('wellness.fairMeterZeroPenalty')}</span>
         </p>
-
-        {editingWeights && (
-          <div className="pt-2 border-t border-hairline space-y-2.5">
-            {weightRows.map((row) => (
-              <div key={row.key} className="space-y-1">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-ink">{t(row.labelKey)}</span>
-                  <span className="font-bold text-ink-muted tabular-nums">{weights[row.key]}x</span>
-                </div>
-                <input
-                  type="range"
-                  min={1}
-                  max={5}
-                  step={1}
-                  value={weights[row.key]}
-                  onChange={(e) =>
-                    onUpdateWeights({ ...weights, [row.key]: Number(e.target.value) })
-                  }
-                  className={`w-full h-2 rounded-lg cursor-pointer ${row.color}`}
-                />
-              </div>
-            ))}
-          </div>
-        )}
       </section>
 
       {/* 2x2 Pastel Status Matrix */}
@@ -540,7 +494,7 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
         )}
       </section>
 
-      {/* Daily Fair Meter History Chart (0-100%, Europe/Rome 00:00 solar day) */}
+      {/* Daily Fair Meter History Chart (points-only, Europe/Rome 00:00 solar day) */}
       <section className="rounded-3xl bg-surface border border-hairline shadow-sm p-4 space-y-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
@@ -551,7 +505,7 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             <span className="px-2 py-0.5 rounded-full bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text text-[10px] font-extrabold tabular-nums">
-              {t('wellness.dailyMeterTodayBadge', { pct: liveFairMeter.score })}
+              {t('wellness.dailyMeterTodayBadge', { pts: liveFairMeter.points })}
             </span>
             <TrendingUp className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
           </div>
@@ -568,9 +522,9 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
             role="img"
             aria-label={t('wellness.dailyMeterTitle')}
           >
-            {/* 0-100% dashed reference gridlines */}
-            {[100, 50, 0].map((tick) => {
-              const y = CHART_BOTTOM - (tick / 100) * CHART_PLOT_H;
+            {/* Dynamic peak-scaled points reference gridlines */}
+            {chartScale.ticks.map((tick) => {
+              const y = CHART_BOTTOM - (tick / chartScale.maxPoints) * CHART_PLOT_H;
               return (
                 <g key={tick}>
                   <line
@@ -588,7 +542,7 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
                     textAnchor="end"
                     className="fill-ink-soft text-[8.5px] font-semibold tabular-nums"
                   >
-                    {tick}%
+                    {tick}
                   </text>
                 </g>
               );
@@ -614,17 +568,16 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
               const x = cx - barW / 2;
               const isSelected = selectedDayKey === pt.dateKey;
               const dateLabel = formatDailyMeterDateLabel(pt.dateKey, lang, pt.isToday, todayLabel);
-              const scoreLabel = pt.score !== null ? `${pt.score}%` : '—';
-              const barH =
-                pt.score !== null && pt.score > 0
-                  ? Math.max(8, (pt.score / 100) * CHART_PLOT_H)
-                  : 4;
+              const pointsLabel =
+                pt.points !== null ? t('wellness.fairMeterPoints', { pts: pt.points }) : '—';
+              const barH = computeDailyFairMeterBarHeight(pt.points, chartScale.maxPoints, CHART_PLOT_H);
               const barY = CHART_BOTTOM - barH;
               const fill = pt.isToday
                 ? '#1D6B62'
                 : pt.source === 'snapshot'
                   ? '#8EC8C5'
                   : '#BCE0E0';
+              const compactLabel = series.length >= 8 && !isScrollableChart;
 
               return (
                 <g
@@ -655,7 +608,7 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
                     />
                   )}
 
-                  {pt.source === 'rest' || pt.score === null ? (
+                  {pt.source === 'rest' || pt.points === null ? (
                     <>
                       <circle
                         cx={cx}
@@ -690,11 +643,11 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
                         textAnchor="middle"
                         className={
                           pt.isToday
-                            ? 'fill-accent text-[9.5px] font-extrabold tabular-nums'
-                            : 'fill-ink text-[8.5px] font-bold tabular-nums'
+                            ? `${compactLabel ? 'text-[7.5px]' : 'text-[8.5px]'} fill-accent font-extrabold tabular-nums`
+                            : `${compactLabel ? 'text-[7px]' : 'text-[8px]'} fill-ink font-bold tabular-nums`
                         }
                       >
-                        {scoreLabel}
+                        {pointsLabel}
                       </text>
                     </>
                   )}
@@ -705,8 +658,8 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
                     textAnchor="middle"
                     className={
                       pt.isToday
-                        ? `${series.length >= 8 && !isScrollableChart ? 'text-[7.5px]' : 'text-[9px]'} fill-accent font-extrabold`
-                        : `${series.length >= 8 && !isScrollableChart ? 'text-[7.5px]' : 'text-[8.5px]'} fill-ink-muted font-semibold`
+                        ? `${compactLabel ? 'text-[7.5px]' : 'text-[9px]'} fill-accent font-extrabold`
+                        : `${compactLabel ? 'text-[7.5px]' : 'text-[8.5px]'} fill-ink-muted font-semibold`
                     }
                   >
                     {dateLabel}
@@ -722,7 +675,9 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
             <div className="font-bold text-ink tabular-nums">
               {formatDailyMeterDateLabel(selectedPoint.dateKey, lang, selectedPoint.isToday, todayLabel)}
               {' · '}
-              {selectedPoint.score !== null ? `${selectedPoint.score}%` : t('wellness.dailyMeterSourceRest')}
+              {selectedPoint.points !== null
+                ? t('wellness.fairMeterPoints', { pts: selectedPoint.points })
+                : t('wellness.dailyMeterSourceRest')}
             </div>
             <span className="px-2 py-0.5 rounded-full bg-surface border border-hairline text-[10px] font-semibold text-ink-muted">
               {formatSourceLabel(selectedPoint.source)}

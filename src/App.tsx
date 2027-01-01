@@ -4,7 +4,6 @@ import type {
   AutopilotItem,
   CompletedHistoryItem,
   CompletedWindow,
-  FairMeterWeights,
   KineticSnapshot,
   KitField,
   Lang,
@@ -33,9 +32,11 @@ import {
   buildUpdateAutopilotPayload,
   buildDailyFairMeterSeries,
   buildUpsertDailyFairMeterPayload,
+  computeCoreFloorResets,
   computeDueAutopilotCompletion,
   computeTodayFairMeter,
   enqueueMutation,
+  evaluateCoreGate,
   extractDailyFairMeterSnapshots,
   extractTaskWaitingMetadata,
   fetchLiveSnapshot,
@@ -53,6 +54,7 @@ import {
   hasSimplifyLogForDay,
   isAutopilotTargetReached,
   isDailyCareAutopilotItem,
+  isProjectLinkedTask,
   isWellnessCompletionEntry,
   loadQueue,
   loadSnapshotCache,
@@ -118,6 +120,9 @@ const CockpitShell: React.FC<{
   const recentDailyLogKeysRef = useRef<Set<string>>(new Set());
   const lastRomeDayRef = useRef<string>(getRomeDateKey(Date.now()));
   const lastUpsertedMeterRef = useRef<string | null>(null);
+  const prefsRef = useRef<LocalPrefs>(prefs);
+  prefsRef.current = prefs;
+  const pendingCoreResetRef = useRef<Promise<void>>(Promise.resolve());
 
   const resetToToday = useCallback(() => {
     const now = Date.now();
@@ -196,33 +201,6 @@ const CockpitShell: React.FC<{
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [creds, demoMode, prefs.eveningBrakeEnabled]);
 
-  const syncWithSheet = useCallback(async (activeCreds: VaultCredentials) => {
-    setSyncState('syncing');
-    const remaining = await flushQueue(activeCreds);
-    setQueuedCount(remaining.length);
-    const result = await fetchLiveSnapshot(activeCreds);
-    if (!result.error) {
-      setSnapshot(result.snapshot);
-      setSyncState(remaining.length > 0 ? 'offline' : 'synced');
-    } else {
-      setSyncState('offline');
-    }
-  }, []);
-
-  useEffect(() => {
-    if (creds && !demoMode) {
-      syncWithSheet(creds);
-    }
-  }, [creds, demoMode, syncWithSheet]);
-
-  useEffect(() => {
-    const onOnline = () => {
-      if (creds && !demoMode) syncWithSheet(creds);
-    };
-    window.addEventListener('online', onOnline);
-    return () => window.removeEventListener('online', onOnline);
-  }, [creds, demoMode, syncWithSheet]);
-
   const mutate = useCallback(
     async (action: SheetActionType, payload: Record<string, unknown>) => {
       if (!creds || demoMode) return;
@@ -243,6 +221,100 @@ const CockpitShell: React.FC<{
     },
     [creds, demoMode],
   );
+
+  const applyCoreFloorResets = useCallback(
+    (
+      targetSnap: KineticSnapshot,
+      currentNowMs: number,
+      persistPrefs: boolean,
+      syncCreds: VaultCredentials | null,
+    ): { nextSnap: KineticSnapshot; didResetItems: boolean } => {
+      const resetRes = computeCoreFloorResets(
+        targetSnap.autopilot,
+        currentNowMs,
+        prefsRef.current.lastCoreResetDate,
+        prefsRef.current.lastCoreWeeklyResetWeek,
+      );
+
+      const nextSnap =
+        resetRes.itemsToReset.length > 0
+          ? { ...targetSnap, autopilot: resetRes.nextAutopilot }
+          : targetSnap;
+
+      if (resetRes.itemsToReset.length > 0 && syncCreds && !demoMode) {
+        saveSnapshotCache(nextSnap);
+        const batch = resetRes.itemsToReset;
+        const job = (async () => {
+          for (const item of batch) {
+            await mutate('UPDATE_AUTOPILOT', { id: item.id, status_value: '0' });
+          }
+        })();
+        pendingCoreResetRef.current = pendingCoreResetRef.current.then(() => job);
+      }
+
+      if (persistPrefs && (resetRes.shouldRecordDaily || resetRes.shouldRecordWeekly)) {
+        const patch: Partial<LocalPrefs> = {};
+        if (resetRes.shouldRecordDaily) patch.lastCoreResetDate = resetRes.todayKey;
+        if (resetRes.shouldRecordWeekly) patch.lastCoreWeeklyResetWeek = resetRes.currentWeek;
+        prefsRef.current = { ...prefsRef.current, ...patch };
+        onUpdatePrefs(patch);
+      }
+
+      return { nextSnap, didResetItems: resetRes.itemsToReset.length > 0 };
+    },
+    [demoMode, mutate, onUpdatePrefs],
+  );
+
+  const syncWithSheet = useCallback(
+    async (activeCreds: VaultCredentials) => {
+      setSyncState('syncing');
+      await pendingCoreResetRef.current;
+      const remaining = await flushQueue(activeCreds);
+      setQueuedCount(remaining.length);
+      const result = await fetchLiveSnapshot(activeCreds);
+      if (!result.error) {
+        const { nextSnap } = applyCoreFloorResets(
+          result.snapshot,
+          Date.now(),
+          true,
+          activeCreds,
+        );
+        setSnapshot(nextSnap);
+        saveSnapshotCache(nextSnap);
+        setSyncState(remaining.length > 0 ? 'offline' : 'synced');
+      } else {
+        setSyncState('offline');
+      }
+    },
+    [applyCoreFloorResets],
+  );
+
+  const romeTodayKey = getRomeDateKey(nowMs);
+  const romeCurrentWeek = getRomeIsoWeekLabel(nowMs);
+
+  // Automatic Europe/Rome midnight & Monday rollover reset for active Daily/Weekly Core floors.
+  // Declared before the mount sync effect so pending reset mutations queue before fetchLiveSnapshot.
+  useEffect(() => {
+    if (!snapshot || demoMode) return;
+    const { nextSnap, didResetItems } = applyCoreFloorResets(snapshot, nowMs, true, creds);
+    if (didResetItems) {
+      setSnapshot(nextSnap);
+    }
+  }, [snapshot, demoMode, romeTodayKey, romeCurrentWeek, nowMs, creds, applyCoreFloorResets]);
+
+  useEffect(() => {
+    if (creds && !demoMode) {
+      syncWithSheet(creds);
+    }
+  }, [creds, demoMode, syncWithSheet]);
+
+  useEffect(() => {
+    const onOnline = () => {
+      if (creds && !demoMode) syncWithSheet(creds);
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [creds, demoMode, syncWithSheet]);
 
   const commitSnapshot = useCallback(
     (updater: (prev: KineticSnapshot) => KineticSnapshot) => {
@@ -371,6 +443,12 @@ const CockpitShell: React.FC<{
   };
 
   const handleCompleteTask = (task: TaskItem) => {
+    const gate = evaluateCoreGate(snapshot?.autopilot ?? [], nowMs, prefsRef.current.coreGateOverrideDate);
+    if (!gate.unlocked && isProjectLinkedTask(task)) {
+      showToast(t('coreGate.lockedToast'));
+      setActiveTab('autopilot');
+      return;
+    }
     commitSnapshot((prev) => ({
       ...prev,
       tasks: prev.tasks.map((tk) =>
@@ -385,6 +463,12 @@ const CockpitShell: React.FC<{
   };
 
   const handleWaitTask = (task: TaskItem) => {
+    const gate = evaluateCoreGate(snapshot?.autopilot ?? [], nowMs, prefsRef.current.coreGateOverrideDate);
+    if (!gate.unlocked && isProjectLinkedTask(task)) {
+      showToast(t('coreGate.lockedToast'));
+      setActiveTab('autopilot');
+      return;
+    }
     const now = Date.now();
     const nowIso = new Date(now).toISOString();
     const waitType = resolveWaitingType({
@@ -767,6 +851,12 @@ const CockpitShell: React.FC<{
   };
 
   const handleActivateProject = (projectCode: string, deactivateCode?: string) => {
+    const gate = evaluateCoreGate(snapshot?.autopilot ?? [], nowMs, prefsRef.current.coreGateOverrideDate);
+    if (!gate.unlocked) {
+      showToast(t('coreGate.lockedToast'));
+      setActiveTab('autopilot');
+      return;
+    }
     commitSnapshot((prev) => ({
       ...prev,
       projects: prev.projects.map((p) => {
@@ -944,17 +1034,21 @@ const CockpitShell: React.FC<{
       ),
     [activeSnap, completedHistory, prefs.fairMeterWeights, nowMs, liveFairMeter],
   );
+  const coreGate = useMemo(
+    () => evaluateCoreGate(activeSnap.autopilot, nowMs, prefs.coreGateOverrideDate),
+    [activeSnap.autopilot, nowMs, prefs.coreGateOverrideDate],
+  );
 
-  // Debounced auto-upsert of Today's FAIR_METER_DAY snapshot whenever live score changes.
+  // Debounced auto-upsert of Today's FAIR_METER_DAY snapshot whenever live points change.
   useEffect(() => {
     if (!snapshot) return;
-    const { dateKey, score } = liveFairMeter;
+    const { dateKey, points } = liveFairMeter;
     if (!dateKey) return;
     const existingSaved = extractDailyFairMeterSnapshots(snapshot.wellnessLog).get(dateKey);
-    if (existingSaved === score) return;
-    if (existingSaved === undefined && score === 0) return;
+    if (existingSaved === points) return;
+    if (existingSaved === undefined && points === 0) return;
 
-    const sig = `${dateKey}:${score}`;
+    const sig = `${dateKey}:${points}`;
     if (lastUpsertedMeterRef.current === sig) return;
 
     const timerId = window.setTimeout(() => {
@@ -962,9 +1056,9 @@ const CockpitShell: React.FC<{
       lastUpsertedMeterRef.current = sig;
       commitSnapshot((prev) => ({
         ...prev,
-        wellnessLog: upsertDailyFairMeterInLog(prev.wellnessLog, dateKey, score, weekLabel),
+        wellnessLog: upsertDailyFairMeterInLog(prev.wellnessLog, dateKey, points, weekLabel),
       }));
-      void mutate('UPSERT_DAILY_FAIR_METER', buildUpsertDailyFairMeterPayload(dateKey, score, weekLabel));
+      void mutate('UPSERT_DAILY_FAIR_METER', buildUpsertDailyFairMeterPayload(dateKey, points, weekLabel));
     }, 1000);
 
     return () => window.clearTimeout(timerId);
@@ -1039,7 +1133,6 @@ const CockpitShell: React.FC<{
             completedHistory={completedHistory}
             waiting={activeWaiting}
             rawEnergyPct={prefs.rawEnergyPct}
-            weights={prefs.fairMeterWeights}
             liveFairMeter={liveFairMeter}
             dailyFairMeterSeries={dailyFairMeterSeries}
             nowMs={nowMs}
@@ -1050,9 +1143,6 @@ const CockpitShell: React.FC<{
             }}
             onOpenTile={setActiveTileDrawer}
             onOpenWaitingTab={(tab) => openWaitingDrawer(tab)}
-            onUpdateWeights={(fairMeterWeights: FairMeterWeights) =>
-              onUpdatePrefs({ fairMeterWeights })
-            }
             onLogRest={handleLogRestAction}
             onPlugDrain={handlePlugDrainAction}
           />
@@ -1061,6 +1151,7 @@ const CockpitShell: React.FC<{
         {activeTab === 'autopilot' && (
           <AutopilotView
             snapshot={activeSnap}
+            coreGate={coreGate}
             nowMs={nowMs}
             onUpdateAutopilot={handleUpdateAutopilot}
             onCompleteDueAutopilot={handleCompleteDueAutopilot}
@@ -1070,6 +1161,8 @@ const CockpitShell: React.FC<{
         {activeTab === 'gatekeeper' && (
           <GatekeeperView
             snapshot={activeSnap}
+            coreGate={coreGate}
+            onGoToCore={() => setActiveTab('autopilot')}
             onSimplifyProject={handleSimplifyProject}
             onActivateProject={handleActivateProject}
             onToast={showToast}
@@ -1080,12 +1173,14 @@ const CockpitShell: React.FC<{
           <ExecuteNowView
             snapshot={activeSnap}
             prefs={prefs}
+            coreGate={coreGate}
             pinnedTaskId={pinnedTaskId}
             openKitTaskId={openKitTaskId}
             waitCount={waitingCounts.totalCount}
             waitDueCount={waitingCounts.due72hCount}
             waitRepliedCount={waitingCounts.repliedCount}
             waitDateReadyCount={waitingCounts.dateReadyCount}
+            onGoToCore={() => setActiveTab('autopilot')}
             onUpdatePrefs={onUpdatePrefs}
             onPinTask={setPinnedTaskId}
             onCompleteTask={handleCompleteTask}
@@ -1112,7 +1207,11 @@ const CockpitShell: React.FC<{
       </main>
 
       {/* Bottom Navigation */}
-      <BottomNav activeTab={activeTab} onSelect={setActiveTab} />
+      <BottomNav
+        activeTab={activeTab}
+        coreGateUnlocked={coreGate.unlocked}
+        onSelect={setActiveTab}
+      />
 
       {/* Evening Brake Cooldown Overlay */}
       {prefs.eveningBrakeEnabled && (
@@ -1195,6 +1294,7 @@ const CockpitShell: React.FC<{
         waiting={activeWaiting}
         rawEnergyPct={prefs.rawEnergyPct}
         nowMs={nowMs}
+        coreGateUnlocked={coreGate.unlocked}
         onClose={() => setActiveTileDrawer(null)}
         onPlugDrain={handlePlugDrainAction}
         onSimplifyProject={handleSimplifyProject}
@@ -1214,6 +1314,7 @@ const CockpitShell: React.FC<{
         creds={demoMode ? null : creds}
         syncState={demoMode ? 'demo' : syncState}
         prefs={prefs}
+        nowMs={nowMs}
         completedCount={completedHistory.windowToday.length}
         onOpenCompleted={() => {
           setSettingsOpen(false);

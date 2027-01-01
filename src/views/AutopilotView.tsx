@@ -7,23 +7,30 @@ import {
   ExternalLink,
   Headphones,
   HeartPulse,
+  Lock,
   Moon,
-  RotateCcw,
   ShieldCheck,
   Tag,
+  Unlock,
 } from 'lucide-react';
-import type { AutopilotItem, KineticSnapshot, Lang, PriceWatchItem } from '../types/gtd';
+import type {
+  AutopilotItem,
+  CoreGateEvaluation,
+  KineticSnapshot,
+  Lang,
+  PriceWatchItem,
+} from '../types/gtd';
 import { useI18n } from '../lib/i18n';
 import {
   getAutopilotNotes,
   getAutopilotTitle,
+  getConqueredProjectsForToday,
   getDaysUntilDue,
   getPriceWatchItemName,
   getPriceWatchNotes,
   getProjectNextAction,
   getProjectOutcome,
   getProjectTitle,
-  isAutopilotProjectStatus,
   isDailyCareAutopilotItem,
   normalizeIsoDateOnly,
   parseAutopilotCounter,
@@ -33,6 +40,7 @@ import {
 
 interface AutopilotViewProps {
   snapshot: KineticSnapshot;
+  coreGate: CoreGateEvaluation;
   nowMs: number;
   onUpdateAutopilot: (item: AutopilotItem, nextStatus: string) => void;
   onCompleteDueAutopilot: (item: AutopilotItem) => void;
@@ -68,6 +76,7 @@ function formatDueDate(dateStr: string | undefined, lang: Lang): string {
 
 export const AutopilotView: React.FC<AutopilotViewProps> = ({
   snapshot,
+  coreGate,
   nowMs,
   onUpdateAutopilot,
   onCompleteDueAutopilot,
@@ -75,6 +84,21 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
   const { lang, t } = useI18n();
   const [sleepingOpen, setSleepingOpen] = useState(false);
   const [pendingOpen, setPendingOpen] = useState(false);
+
+  const windowLabel =
+    coreGate.window === 'morning'
+      ? t('coreGate.windowMorning')
+      : coreGate.window === 'midday'
+        ? t('coreGate.windowMidday')
+        : t('coreGate.windowEvening');
+
+  const missingById = useMemo(() => {
+    const map = new Map<string, { current: number; required: number }>();
+    for (const req of coreGate.missingItems) {
+      map.set(req.item.id, { current: req.current, required: req.required });
+    }
+    return map;
+  }, [coreGate.missingItems]);
 
   const labelCategory = (cat: string) => {
     const s = cat.toLowerCase();
@@ -109,9 +133,9 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
     return t('autopilot.dueInDays', { days });
   };
 
-  const graduatedProjects = useMemo(
-    () => snapshot.projects.filter((p) => isAutopilotProjectStatus(p.status)),
-    [snapshot.projects],
+  const conqueredTodayProjects = useMemo(
+    () => getConqueredProjectsForToday(snapshot.projects, snapshot.wellnessLog, nowMs),
+    [snapshot.projects, snapshot.wellnessLog, nowMs],
   );
 
   const { dueNow, standingConquered, sleeping, floors } = useMemo(
@@ -139,7 +163,7 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
   );
 
   const conqueredCount =
-    graduatedProjects.length + standingConquered.length + sleeping.length;
+    conqueredTodayProjects.length + standingConquered.length + sleeping.length;
 
   const statusBadge = (status: string) => {
     const key = status.toUpperCase();
@@ -224,6 +248,71 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
         <h1 className="text-xl font-extrabold text-ink tracking-tight">{t('autopilot.title')}</h1>
         <p className="text-xs text-ink-muted">{t('autopilot.subtitle')}</p>
       </div>
+
+      {/* Core Gate Status Banner */}
+      {!coreGate.unlocked ? (
+        <section className="rounded-3xl bg-amberwarm-bg border border-amberwarm-border shadow-sm p-4 space-y-2.5">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2 text-amberwarm-text min-w-0">
+              <Lock className="w-4 h-4 shrink-0" />
+              <h2 className="text-xs font-extrabold leading-snug">
+                {t('coreGate.lockedTitle')}
+              </h2>
+            </div>
+            <span className="px-2 py-0.5 rounded-full bg-surface border border-amberwarm-border text-amberwarm-text text-[10px] font-bold shrink-0">
+              {windowLabel}
+            </span>
+          </div>
+          <p className="text-[11px] text-amberwarm-text/90 leading-snug">
+            {t('coreGate.lockedSub')}
+          </p>
+          <ul className="space-y-1.5">
+            {coreGate.missingItems.map((req) => (
+              <li
+                key={req.item.id}
+                className="flex items-center justify-between gap-2 rounded-2xl bg-surface/90 border border-amberwarm-border/70 px-3 py-1.5 text-[11px]"
+              >
+                <span className="font-bold text-ink truncate">
+                  {getAutopilotTitle(req.item, lang)}
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-[10px] font-extrabold tabular-nums shrink-0">
+                  {req.current}/{req.required}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : coreGate.overriddenToday && coreGate.missingItems.length > 0 ? (
+        <section className="rounded-3xl bg-indigosoft-bg border border-indigosoft-border p-3.5 flex items-start justify-between gap-2">
+          <div className="space-y-0.5 min-w-0">
+            <div className="flex items-center gap-1.5 text-xs font-extrabold text-indigosoft-text">
+              <Unlock className="w-4 h-4 shrink-0" />
+              <span>{t('coreGate.pausedTitle')}</span>
+            </div>
+            <p className="text-[11px] text-indigosoft-text/85 leading-snug">
+              {t('coreGate.pausedSub')}
+            </p>
+          </div>
+          <span className="px-2 py-0.5 rounded-full bg-surface border border-indigosoft-border text-indigosoft-text text-[10px] font-bold shrink-0">
+            {windowLabel}
+          </span>
+        </section>
+      ) : (
+        <section className="rounded-3xl bg-sage-bg/80 border border-sage-border p-3.5 flex items-start justify-between gap-2">
+          <div className="space-y-0.5 min-w-0">
+            <div className="flex items-center gap-1.5 text-xs font-extrabold text-sage-text">
+              <ShieldCheck className="w-4 h-4 shrink-0" />
+              <span>{t('coreGate.unlockedTitle')}</span>
+            </div>
+            <p className="text-[11px] text-sage-text/90 leading-snug">
+              {t('coreGate.unlockedSub')}
+            </p>
+          </div>
+          <span className="px-2 py-0.5 rounded-full bg-surface border border-sage-border text-sage-text text-[10px] font-bold shrink-0">
+            {windowLabel}
+          </span>
+        </section>
+      )}
 
       {/* Due Now — Auto-Activated Periodic Checks */}
       {dueNow.length > 0 && (
@@ -313,18 +402,22 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
           <p className="text-[11px] text-ink-muted mt-0.5">{t('autopilot.conqueredSub')}</p>
         </div>
 
-        {graduatedProjects.length === 0 &&
+        {conqueredTodayProjects.length === 0 &&
         standingConquered.length === 0 &&
         sleeping.length === 0 &&
         dueNow.length === 0 ? (
           <p className="text-xs text-ink-soft">{t('autopilot.conqueredEmpty')}</p>
         ) : (
           <div className="space-y-2">
-            {graduatedProjects.map((proj) => {
+            {conqueredTodayProjects.map((proj) => {
               const sub =
                 getProjectOutcome(proj, lang) ||
                 getProjectNextAction(proj, lang) ||
                 proj.scratchpad_notes;
+              const badgeLabel =
+                proj.status === 'SIMPLIFIED'
+                  ? t('search.projectStatus.SIMPLIFIED')
+                  : t('autopilot.graduatedBadge');
               return (
                 <article
                   key={`grad-${proj.code}`}
@@ -332,7 +425,7 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
                     <span className="px-2 py-0.5 rounded-full bg-surface border border-sage-border text-sage-text text-[10px] font-bold">
-                      {t('autopilot.graduatedBadge')}
+                      {badgeLabel}
                     </span>
                     <span className="text-[10px] font-bold uppercase text-sage-text/90">
                       {[proj.domain, proj.code].filter(Boolean).join(' · ')}
@@ -469,17 +562,32 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
               const current = Math.min(target, parseCounter(item.status_value));
               const done = current >= target;
               const details = getAutopilotNotes(item, lang);
+              const missingReq = missingById.get(item.id);
               return (
                 <div
                   key={item.id}
                   className={`rounded-2xl border p-3 space-y-2 transition-colors ${
-                    done ? 'bg-sage-bg/70 border-sage-border' : 'bg-canvas border-hairline'
+                    done
+                      ? 'bg-sage-bg/70 border-sage-border'
+                      : missingReq
+                        ? 'bg-amberwarm-bg/35 border-amberwarm-border'
+                        : 'bg-canvas border-hairline'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="text-[10px] font-bold uppercase text-ink-soft">
-                        {labelCategory(item.category)} · {labelFreq(item.frequency)}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[10px] font-bold uppercase text-ink-soft">
+                          {labelCategory(item.category)} · {labelFreq(item.frequency)}
+                        </span>
+                        {missingReq && (
+                          <span className="px-1.5 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-[10px] font-extrabold tabular-nums">
+                            {t('coreGate.requiredNowPill', {
+                              current: missingReq.current,
+                              required: missingReq.required,
+                            })}
+                          </span>
+                        )}
                       </div>
                       <div className="text-xs font-bold text-ink break-words">
                         {getAutopilotTitle(item, lang)}
@@ -502,16 +610,6 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
                       <Check className="w-4 h-4" />
                       {done ? t('autopilot.completedBadge') : t('autopilot.markDone')}
                     </button>
-                    {current > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => onUpdateAutopilot(item, '0')}
-                        aria-label={t('autopilot.resetCounter')}
-                        className="min-w-[44px] min-h-[44px] px-3 rounded-xl bg-surface border border-hairline text-ink-muted flex items-center justify-center"
-                      >
-                        <RotateCcw className="w-4 h-4" />
-                      </button>
-                    )}
                   </div>
                 </div>
               );
@@ -576,14 +674,27 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
             const current = Math.min(target, parseCounter(item.status_value));
             const done = current >= target;
             const details = getAutopilotNotes(item, lang);
+            const missingReq = missingById.get(item.id);
             return (
               <div
                 key={item.id}
-                className="rounded-2xl bg-canvas border border-hairline p-3 flex items-center justify-between gap-2"
+                className={`rounded-2xl border p-3 flex items-center justify-between gap-2 ${
+                  missingReq ? 'bg-amberwarm-bg/35 border-amberwarm-border' : 'bg-canvas border-hairline'
+                }`}
               >
                 <div className="min-w-0 flex-1">
-                  <div className="text-[10px] font-bold uppercase text-ink-soft">
-                    {labelCategory(item.category)} · {labelFreq(item.frequency)}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[10px] font-bold uppercase text-ink-soft">
+                      {labelCategory(item.category)} · {labelFreq(item.frequency)}
+                    </span>
+                    {missingReq && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-[10px] font-extrabold tabular-nums">
+                        {t('coreGate.requiredNowPill', {
+                          current: missingReq.current,
+                          required: missingReq.required,
+                        })}
+                      </span>
+                    )}
                   </div>
                   <div className="text-xs font-bold text-ink leading-snug break-words">
                     {getAutopilotTitle(item, lang)}
@@ -596,10 +707,11 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => onUpdateAutopilot(item, done ? '0' : String(current + 1))}
+                  disabled={done}
+                  onClick={() => onUpdateAutopilot(item, String(Math.min(target, current + 1)))}
                   className={`min-w-[54px] min-h-[44px] px-2 rounded-xl border text-xs font-extrabold tabular-nums shrink-0 ${
                     done
-                      ? 'bg-sage-bg border-sage-border text-sage-text'
+                      ? 'bg-sage-bg border-sage-border text-sage-text cursor-default'
                       : 'bg-surface border-hairline text-accent'
                   }`}
                 >
