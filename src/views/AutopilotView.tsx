@@ -22,6 +22,7 @@ import type {
 } from '../types/gtd';
 import { useI18n } from '../lib/i18n';
 import {
+  clampAutopilotStep,
   getAutopilotNotes,
   getAutopilotTitle,
   getConqueredProjectsForToday,
@@ -169,14 +170,14 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
     const key = status.toUpperCase();
     const cls =
       key === 'TRIGGERED' || key === 'DONE'
-        ? 'bg-sage-bg border-sage-border text-sage-text'
+        ? 'bg-sage-bg border-sage-border text-sage-text dark:bg-emerald-950/50 dark:border-emerald-800/60 dark:text-emerald-300'
         : key === 'WAITING_SIZE' || key === 'SETUP_NEEDED' || key === 'PENDING'
-          ? 'bg-amberwarm-bg border-amberwarm-border text-amberwarm-text'
+          ? 'bg-amberwarm-bg border-amberwarm-border text-amberwarm-text dark:bg-amber-950/50 dark:border-amber-800/60 dark:text-amber-300'
           : key === 'ACQUIRED'
-            ? 'bg-indigosoft-bg border-indigosoft-border text-indigosoft-text'
+            ? 'bg-indigosoft-bg border-indigosoft-border text-indigosoft-text dark:bg-indigo-950/50 dark:border-indigo-800/60 dark:text-indigo-300'
             : key === 'ARCHIVED'
-              ? 'bg-canvas border-hairline text-ink-soft'
-              : 'bg-tealsoft-bg border-tealsoft-border text-tealsoft-text';
+              ? 'bg-canvas border-hairline text-ink-soft dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400'
+              : 'bg-tealsoft-bg border-tealsoft-border text-tealsoft-text dark:bg-teal-950/50 dark:border-teal-800/60 dark:text-teal-300';
     const known = [
       'ACTIVE_WATCHER',
       'WATCHING',
@@ -203,14 +204,14 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
     return (
       <article
         key={pw.id}
-        className="rounded-2xl bg-canvas border border-hairline p-3 space-y-1.5"
+        className="rounded-2xl bg-canvas dark:bg-slate-800/60 border border-hairline dark:border-slate-700 p-3 space-y-1.5"
       >
         <div className="flex items-start justify-between gap-2">
-          <div className="text-xs font-bold text-ink leading-snug min-w-0 break-words">
+          <div className="text-xs font-bold text-ink dark:text-slate-100 leading-snug min-w-0 break-words">
             {titleText}
           </div>
           {isActive && hasTool ? (
-            <span className="px-2 py-0.5 rounded-full border bg-tealsoft-bg border-tealsoft-border text-tealsoft-text text-[10px] font-bold shrink-0">
+            <span className="px-2 py-0.5 rounded-full border bg-tealsoft-bg border-tealsoft-border text-tealsoft-text dark:bg-teal-950/50 dark:border-teal-800/60 dark:text-teal-300 text-[10px] font-bold shrink-0">
               {pw.watcher_tool}
             </span>
           ) : (
@@ -218,12 +219,14 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
           )}
         </div>
         {pw.target_condition && (
-          <div className="text-[11px] font-semibold text-accent break-words">
+          <div className="text-[11px] font-semibold text-accent dark:text-teal-400 break-words">
             {pw.target_condition}
           </div>
         )}
         {notesText && (
-          <div className="text-[11px] text-ink-muted leading-snug break-words">{notesText}</div>
+          <div className="text-[11px] text-ink-muted dark:text-slate-400 leading-snug break-words">
+            {notesText}
+          </div>
         )}
         {isActive && pw.watcher_url && (
           <div className="pt-1">
@@ -231,7 +234,7 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
               href={pw.watcher_url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-[40px] px-3 rounded-xl bg-surface border border-hairline hover:border-accent/40 text-accent text-[11px] font-bold items-center gap-1.5 transition-colors"
+              className="inline-flex min-h-[40px] px-3 rounded-xl bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-700 hover:border-accent/40 dark:hover:border-teal-600 text-accent dark:text-teal-400 text-[11px] font-bold items-center gap-1.5 transition-colors"
             >
               <span>{t('autopilot.openWatcherLink')}</span>
               <ExternalLink className="w-3.5 h-3.5 shrink-0" />
@@ -245,37 +248,39 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-xl font-extrabold text-ink tracking-tight">{t('autopilot.title')}</h1>
-        <p className="text-xs text-ink-muted">{t('autopilot.subtitle')}</p>
+        <h1 className="text-xl font-extrabold text-ink dark:text-slate-100 tracking-tight">
+          {t('autopilot.title')}
+        </h1>
+        <p className="text-xs text-ink-muted dark:text-slate-400">{t('autopilot.subtitle')}</p>
       </div>
 
       {/* Core Gate Status Banner */}
       {!coreGate.unlocked ? (
-        <section className="rounded-3xl bg-amberwarm-bg border border-amberwarm-border shadow-sm p-4 space-y-2.5">
+        <section className="rounded-3xl bg-amberwarm-bg dark:bg-amber-950/45 border border-amberwarm-border dark:border-amber-800/60 shadow-sm p-4 space-y-2.5">
           <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-2 text-amberwarm-text min-w-0">
+            <div className="flex items-center gap-2 text-amberwarm-text dark:text-amber-300 min-w-0">
               <Lock className="w-4 h-4 shrink-0" />
               <h2 className="text-xs font-extrabold leading-snug">
                 {t('coreGate.lockedTitle')}
               </h2>
             </div>
-            <span className="px-2 py-0.5 rounded-full bg-surface border border-amberwarm-border text-amberwarm-text text-[10px] font-bold shrink-0">
+            <span className="px-2 py-0.5 rounded-full bg-surface dark:bg-slate-900 border border-amberwarm-border dark:border-amber-800/60 text-amberwarm-text dark:text-amber-300 text-[10px] font-bold shrink-0">
               {windowLabel}
             </span>
           </div>
-          <p className="text-[11px] text-amberwarm-text/90 leading-snug">
+          <p className="text-[11px] text-amberwarm-text/90 dark:text-amber-200/85 leading-snug">
             {t('coreGate.lockedSub')}
           </p>
           <ul className="space-y-1.5">
             {coreGate.missingItems.map((req) => (
               <li
                 key={req.item.id}
-                className="flex items-center justify-between gap-2 rounded-2xl bg-surface/90 border border-amberwarm-border/70 px-3 py-1.5 text-[11px]"
+                className="flex items-center justify-between gap-2 rounded-2xl bg-surface/90 dark:bg-slate-900/90 border border-amberwarm-border/70 dark:border-amber-800/50 px-3 py-1.5 text-[11px]"
               >
-                <span className="font-bold text-ink truncate">
+                <span className="font-bold text-ink dark:text-slate-100 truncate">
                   {getAutopilotTitle(req.item, lang)}
                 </span>
-                <span className="px-2 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-[10px] font-extrabold tabular-nums shrink-0">
+                <span className="px-2 py-0.5 rounded-full bg-amberwarm-bg dark:bg-amber-950/60 border border-amberwarm-border dark:border-amber-800/60 text-amberwarm-text dark:text-amber-300 text-[10px] font-extrabold tabular-nums shrink-0">
                   {req.current}/{req.required}
                 </span>
               </li>
@@ -283,32 +288,32 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
           </ul>
         </section>
       ) : coreGate.overriddenToday && coreGate.missingItems.length > 0 ? (
-        <section className="rounded-3xl bg-indigosoft-bg border border-indigosoft-border p-3.5 flex items-start justify-between gap-2">
+        <section className="rounded-3xl bg-indigosoft-bg dark:bg-indigo-950/45 border border-indigosoft-border dark:border-indigo-800/60 p-3.5 flex items-start justify-between gap-2">
           <div className="space-y-0.5 min-w-0">
-            <div className="flex items-center gap-1.5 text-xs font-extrabold text-indigosoft-text">
+            <div className="flex items-center gap-1.5 text-xs font-extrabold text-indigosoft-text dark:text-indigo-300">
               <Unlock className="w-4 h-4 shrink-0" />
               <span>{t('coreGate.pausedTitle')}</span>
             </div>
-            <p className="text-[11px] text-indigosoft-text/85 leading-snug">
+            <p className="text-[11px] text-indigosoft-text/85 dark:text-indigo-200/80 leading-snug">
               {t('coreGate.pausedSub')}
             </p>
           </div>
-          <span className="px-2 py-0.5 rounded-full bg-surface border border-indigosoft-border text-indigosoft-text text-[10px] font-bold shrink-0">
+          <span className="px-2 py-0.5 rounded-full bg-surface dark:bg-slate-900 border border-indigosoft-border dark:border-indigo-800/60 text-indigosoft-text dark:text-indigo-300 text-[10px] font-bold shrink-0">
             {windowLabel}
           </span>
         </section>
       ) : (
-        <section className="rounded-3xl bg-sage-bg/80 border border-sage-border p-3.5 flex items-start justify-between gap-2">
+        <section className="rounded-3xl bg-sage-bg/80 dark:bg-emerald-950/40 border border-sage-border dark:border-emerald-800/60 p-3.5 flex items-start justify-between gap-2">
           <div className="space-y-0.5 min-w-0">
-            <div className="flex items-center gap-1.5 text-xs font-extrabold text-sage-text">
+            <div className="flex items-center gap-1.5 text-xs font-extrabold text-sage-text dark:text-emerald-300">
               <ShieldCheck className="w-4 h-4 shrink-0" />
               <span>{t('coreGate.unlockedTitle')}</span>
             </div>
-            <p className="text-[11px] text-sage-text/90 leading-snug">
+            <p className="text-[11px] text-sage-text/90 dark:text-emerald-200/80 leading-snug">
               {t('coreGate.unlockedSub')}
             </p>
           </div>
-          <span className="px-2 py-0.5 rounded-full bg-surface border border-sage-border text-sage-text text-[10px] font-bold shrink-0">
+          <span className="px-2 py-0.5 rounded-full bg-surface dark:bg-slate-900 border border-sage-border dark:border-emerald-800/60 text-sage-text dark:text-emerald-300 text-[10px] font-bold shrink-0">
             {windowLabel}
           </span>
         </section>
@@ -316,18 +321,18 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
 
       {/* Due Now — Auto-Activated Periodic Checks */}
       {dueNow.length > 0 && (
-        <section className="rounded-3xl bg-amberwarm-bg/60 border border-amberwarm-border shadow-sm p-4 space-y-3">
+        <section className="rounded-3xl bg-amberwarm-bg/60 dark:bg-amber-950/35 border border-amberwarm-border dark:border-amber-800/60 shadow-sm p-4 space-y-3">
           <div>
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-extrabold text-amberwarm-text min-w-0">
+              <div className="flex items-center gap-2 text-xs font-extrabold text-amberwarm-text dark:text-amber-300 min-w-0">
                 <BellRing className="w-4 h-4 shrink-0" />
                 <span className="truncate">{t('autopilot.dueNowTitle')}</span>
               </div>
-              <span className="px-2 py-0.5 rounded-full bg-surface border border-amberwarm-border text-amberwarm-text text-[10px] font-bold tabular-nums shrink-0">
+              <span className="px-2 py-0.5 rounded-full bg-surface dark:bg-slate-900 border border-amberwarm-border dark:border-amber-800/60 text-amberwarm-text dark:text-amber-300 text-[10px] font-bold tabular-nums shrink-0">
                 {dueNow.length}
               </span>
             </div>
-            <p className="text-[11px] text-amberwarm-text/90 mt-0.5">
+            <p className="text-[11px] text-amberwarm-text/90 dark:text-amber-200/80 mt-0.5">
               {t('autopilot.dueNowSub')}
             </p>
           </div>
@@ -341,33 +346,33 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
               return (
                 <article
                   key={item.id}
-                  className="rounded-2xl bg-surface border border-amberwarm-border p-3 space-y-2.5"
+                  className="rounded-2xl bg-surface dark:bg-slate-900 border border-amberwarm-border dark:border-amber-800/50 p-3 space-y-2.5"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-1.5">
                         {item.proof_badge && (
-                          <span className="px-2 py-0.5 rounded-full bg-sage-bg border border-sage-border text-sage-text text-[10px] font-bold">
+                          <span className="px-2 py-0.5 rounded-full bg-sage-bg dark:bg-emerald-950/50 border border-sage-border dark:border-emerald-800/60 text-sage-text dark:text-emerald-300 text-[10px] font-bold">
                             {item.proof_badge}
                           </span>
                         )}
                         {dueLabel && (
-                          <span className="px-2 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-[10px] font-bold tabular-nums">
+                          <span className="px-2 py-0.5 rounded-full bg-amberwarm-bg dark:bg-amber-950/50 border border-amberwarm-border dark:border-amber-800/60 text-amberwarm-text dark:text-amber-300 text-[10px] font-bold tabular-nums">
                             {dueLabel}
                           </span>
                         )}
                       </div>
-                      <h3 className="text-xs font-extrabold text-ink leading-snug break-words">
+                      <h3 className="text-xs font-extrabold text-ink dark:text-slate-100 leading-snug break-words">
                         {getAutopilotTitle(item, lang)}
                       </h3>
                       {details && (
-                        <p className="text-[11px] text-ink-muted leading-snug break-words">
+                        <p className="text-[11px] text-ink-muted dark:text-slate-400 leading-snug break-words">
                           {details}
                         </p>
                       )}
                     </div>
                     {target > 1 && (
-                      <span className="px-2 py-0.5 rounded-full bg-canvas border border-hairline text-[11px] font-extrabold text-ink tabular-nums shrink-0">
+                      <span className="px-2 py-0.5 rounded-full bg-canvas dark:bg-slate-800 border border-hairline dark:border-slate-700 text-[11px] font-extrabold text-ink dark:text-slate-100 tabular-nums shrink-0">
                         {current}/{target}
                       </span>
                     )}
@@ -375,7 +380,7 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onCompleteDueAutopilot(item)}
-                    className="w-full min-h-[44px] px-3 rounded-xl bg-accent hover:bg-accent-hover text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                    className="w-full min-h-[44px] px-3 rounded-xl bg-accent hover:bg-accent-hover dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
                   >
                     <Check className="w-4 h-4 shrink-0" />
                     <span>{t('autopilot.dueMarkDoneBtn')}</span>
@@ -388,25 +393,27 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
       )}
 
       {/* Layer 1 — Conquered & Running */}
-      <section className="rounded-3xl bg-surface border border-hairline shadow-sm p-4 space-y-3">
+      <section className="rounded-3xl bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-800 shadow-sm p-4 space-y-3">
         <div>
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-extrabold text-ink min-w-0">
-              <ShieldCheck className="w-4 h-4 text-sage-text shrink-0" />
+            <div className="flex items-center gap-2 text-xs font-extrabold text-ink dark:text-slate-100 min-w-0">
+              <ShieldCheck className="w-4 h-4 text-sage-text dark:text-emerald-400 shrink-0" />
               <span className="truncate">{t('autopilot.conqueredTitle')}</span>
             </div>
-            <span className="px-2 py-0.5 rounded-full bg-sage-bg border border-sage-border text-sage-text text-[10px] font-bold tabular-nums shrink-0">
+            <span className="px-2 py-0.5 rounded-full bg-sage-bg dark:bg-emerald-950/50 border border-sage-border dark:border-emerald-800/60 text-sage-text dark:text-emerald-300 text-[10px] font-bold tabular-nums shrink-0">
               {conqueredCount}
             </span>
           </div>
-          <p className="text-[11px] text-ink-muted mt-0.5">{t('autopilot.conqueredSub')}</p>
+          <p className="text-[11px] text-ink-muted dark:text-slate-400 mt-0.5">
+            {t('autopilot.conqueredSub')}
+          </p>
         </div>
 
         {conqueredTodayProjects.length === 0 &&
         standingConquered.length === 0 &&
         sleeping.length === 0 &&
         dueNow.length === 0 ? (
-          <p className="text-xs text-ink-soft">{t('autopilot.conqueredEmpty')}</p>
+          <p className="text-xs text-ink-soft dark:text-slate-400">{t('autopilot.conqueredEmpty')}</p>
         ) : (
           <div className="space-y-2">
             {conqueredTodayProjects.map((proj) => {
@@ -421,21 +428,21 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
               return (
                 <article
                   key={`grad-${proj.code}`}
-                  className="rounded-2xl bg-sage-bg/50 border border-sage-border p-3 space-y-1"
+                  className="rounded-2xl bg-sage-bg/50 dark:bg-emerald-950/35 border border-sage-border dark:border-emerald-800/50 p-3 space-y-1"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <span className="px-2 py-0.5 rounded-full bg-surface border border-sage-border text-sage-text text-[10px] font-bold">
+                    <span className="px-2 py-0.5 rounded-full bg-surface dark:bg-slate-900 border border-sage-border dark:border-emerald-800/60 text-sage-text dark:text-emerald-300 text-[10px] font-bold">
                       {badgeLabel}
                     </span>
-                    <span className="text-[10px] font-bold uppercase text-sage-text/90">
+                    <span className="text-[10px] font-bold uppercase text-sage-text/90 dark:text-emerald-400/90">
                       {[proj.domain, proj.code].filter(Boolean).join(' · ')}
                     </span>
                   </div>
-                  <div className="text-xs font-bold text-ink leading-snug break-words">
+                  <div className="text-xs font-bold text-ink dark:text-slate-100 leading-snug break-words">
                     {getProjectTitle(proj, lang)}
                   </div>
                   {sub && (
-                    <div className="text-[11px] text-ink-muted leading-snug break-words">
+                    <div className="text-[11px] text-ink-muted dark:text-slate-400 leading-snug break-words">
                       {sub}
                     </div>
                   )}
@@ -449,14 +456,14 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
               return (
                 <article
                   key={item.id}
-                  className="rounded-2xl bg-sage-bg/35 border border-sage-border/80 p-3 space-y-1"
+                  className="rounded-2xl bg-sage-bg/35 dark:bg-emerald-950/25 border border-sage-border/80 dark:border-emerald-800/40 p-3 space-y-1"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <span className="px-2 py-0.5 rounded-full bg-surface border border-sage-border text-sage-text text-[10px] font-bold">
+                    <span className="px-2 py-0.5 rounded-full bg-surface dark:bg-slate-900 border border-sage-border dark:border-emerald-800/60 text-sage-text dark:text-emerald-300 text-[10px] font-bold">
                       {badge}
                     </span>
                     {(item.category || item.frequency) && (
-                      <span className="text-[10px] font-bold uppercase text-ink-soft">
+                      <span className="text-[10px] font-bold uppercase text-ink-soft dark:text-slate-400">
                         {[
                           item.category ? labelCategory(item.category) : '',
                           item.frequency ? labelFreq(item.frequency) : '',
@@ -466,11 +473,11 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
                       </span>
                     )}
                   </div>
-                  <div className="text-xs font-bold text-ink leading-snug break-words">
+                  <div className="text-xs font-bold text-ink dark:text-slate-100 leading-snug break-words">
                     {getAutopilotTitle(item, lang)}
                   </div>
                   {details && (
-                    <div className="text-[11px] text-ink-muted leading-snug break-words">
+                    <div className="text-[11px] text-ink-muted dark:text-slate-400 leading-snug break-words">
                       {details}
                     </div>
                   )}
@@ -479,7 +486,7 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
             })}
 
             {sleeping.length > 0 && (
-              <div className="rounded-2xl bg-canvas border border-hairline overflow-hidden">
+              <div className="rounded-2xl bg-canvas dark:bg-slate-800/60 border border-hairline dark:border-slate-700 overflow-hidden">
                 <button
                   type="button"
                   onClick={() => setSleepingOpen((o) => !o)}
@@ -487,19 +494,19 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
                   className="w-full min-h-[44px] px-3 py-2 flex items-center justify-between gap-2 text-left"
                 >
                   <div className="flex items-center gap-2 min-w-0">
-                    <Moon className="w-3.5 h-3.5 text-ink-soft shrink-0" />
-                    <span className="text-xs font-bold text-ink-muted truncate">
+                    <Moon className="w-3.5 h-3.5 text-ink-soft dark:text-slate-400 shrink-0" />
+                    <span className="text-xs font-bold text-ink-muted dark:text-slate-300 truncate">
                       {t('autopilot.sleepingToggle', { count: sleeping.length })}
                     </span>
                   </div>
                   {sleepingOpen ? (
-                    <ChevronUp className="w-4 h-4 text-ink-soft shrink-0" />
+                    <ChevronUp className="w-4 h-4 text-ink-soft dark:text-slate-400 shrink-0" />
                   ) : (
-                    <ChevronDown className="w-4 h-4 text-ink-soft shrink-0" />
+                    <ChevronDown className="w-4 h-4 text-ink-soft dark:text-slate-400 shrink-0" />
                   )}
                 </button>
                 {sleepingOpen && (
-                  <div className="px-3 pb-3 pt-1.5 border-t border-hairline space-y-2">
+                  <div className="px-3 pb-3 pt-1.5 border-t border-hairline dark:border-slate-700 space-y-2">
                     {sleeping.map((item) => {
                       const target = Math.max(1, parseCounter(item.target_value));
                       const current = Math.min(target, parseCounter(item.status_value));
@@ -508,30 +515,30 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
                       return (
                         <div
                           key={item.id}
-                          className="rounded-xl bg-surface border border-hairline px-3 py-2 flex items-start justify-between gap-2"
+                          className="rounded-xl bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-700 px-3 py-2 flex items-start justify-between gap-2"
                         >
                           <div className="min-w-0 flex-1 space-y-0.5">
-                            <div className="text-xs font-bold text-ink leading-snug break-words">
+                            <div className="text-xs font-bold text-ink dark:text-slate-100 leading-snug break-words">
                               {getAutopilotTitle(item, lang)}
                             </div>
-                            <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-ink-muted tabular-nums">
+                            <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-ink-muted dark:text-slate-400 tabular-nums">
                               {formattedDate && (
                                 <span>{t('autopilot.dueOnDate', { date: formattedDate })}</span>
                               )}
                               {days !== null && (
-                                <span className="text-ink-soft">
+                                <span className="text-ink-soft dark:text-slate-500">
                                   · {t('autopilot.dueInDays', { days })}
                                 </span>
                               )}
                             </div>
                             {item.proof_badge && (
-                              <span className="inline-block mt-0.5 px-2 py-0.5 rounded-full bg-sage-bg/70 border border-sage-border text-sage-text text-[10px] font-semibold">
+                              <span className="inline-block mt-0.5 px-2 py-0.5 rounded-full bg-sage-bg/70 dark:bg-emerald-950/50 border border-sage-border dark:border-emerald-800/60 text-sage-text dark:text-emerald-300 text-[10px] font-semibold">
                                 {item.proof_badge}
                               </span>
                             )}
                           </div>
                           {target > 1 && (
-                            <span className="px-2 py-0.5 rounded-full bg-canvas border border-hairline text-[10px] font-bold text-ink-muted tabular-nums shrink-0">
+                            <span className="px-2 py-0.5 rounded-full bg-canvas dark:bg-slate-800 border border-hairline dark:border-slate-700 text-[10px] font-bold text-ink-muted dark:text-slate-300 tabular-nums shrink-0">
                               {current}/{target}
                             </span>
                           )}
@@ -548,13 +555,15 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
 
       {/* Layer 2 — Active Daily & Weekly Floors */}
       {healthItems.length > 0 && (
-        <section className="rounded-3xl bg-surface border border-hairline shadow-sm p-4 space-y-3">
+        <section className="rounded-3xl bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-800 shadow-sm p-4 space-y-3">
           <div>
-            <div className="flex items-center gap-2 text-xs font-extrabold text-ink">
-              <HeartPulse className="w-4 h-4 text-sage-text shrink-0" />
+            <div className="flex items-center gap-2 text-xs font-extrabold text-ink dark:text-slate-100">
+              <HeartPulse className="w-4 h-4 text-sage-text dark:text-emerald-400 shrink-0" />
               <span>{t('autopilot.healthFloorTitle')}</span>
             </div>
-            <p className="text-[11px] text-ink-muted mt-0.5">{t('autopilot.healthFloorSub')}</p>
+            <p className="text-[11px] text-ink-muted dark:text-slate-400 mt-0.5">
+              {t('autopilot.healthFloorSub')}
+            </p>
           </div>
           <div className="space-y-2.5">
             {healthItems.map((item) => {
@@ -563,25 +572,26 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
               const done = current >= target;
               const details = getAutopilotNotes(item, lang);
               const missingReq = missingById.get(item.id);
+              const itemTitle = getAutopilotTitle(item, lang);
               return (
                 <div
                   key={item.id}
                   className={`rounded-2xl border p-3 space-y-2 transition-colors ${
                     done
-                      ? 'bg-sage-bg/70 border-sage-border'
+                      ? 'bg-sage-bg/70 border-sage-border dark:bg-emerald-950/40 dark:border-emerald-800/60'
                       : missingReq
-                        ? 'bg-amberwarm-bg/35 border-amberwarm-border'
-                        : 'bg-canvas border-hairline'
+                        ? 'bg-amberwarm-bg/35 border-amberwarm-border dark:bg-amber-950/35 dark:border-amber-800/60'
+                        : 'bg-canvas border-hairline dark:bg-slate-800/60 dark:border-slate-700'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[10px] font-bold uppercase text-ink-soft">
+                        <span className="text-[10px] font-bold uppercase text-ink-soft dark:text-slate-400">
                           {labelCategory(item.category)} · {labelFreq(item.frequency)}
                         </span>
                         {missingReq && (
-                          <span className="px-1.5 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-[10px] font-extrabold tabular-nums">
+                          <span className="px-1.5 py-0.5 rounded-full bg-amberwarm-bg dark:bg-amber-950/60 border border-amberwarm-border dark:border-amber-800/60 text-amberwarm-text dark:text-amber-300 text-[10px] font-extrabold tabular-nums">
                             {t('coreGate.requiredNowPill', {
                               current: missingReq.current,
                               required: missingReq.required,
@@ -589,23 +599,42 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
                           </span>
                         )}
                       </div>
-                      <div className="text-xs font-bold text-ink break-words">
-                        {getAutopilotTitle(item, lang)}
+                      <div className="text-xs font-bold text-ink dark:text-slate-100 break-words">
+                        {itemTitle}
                       </div>
                       {details && (
-                        <div className="text-[11px] text-ink-muted break-words">{details}</div>
+                        <div className="text-[11px] text-ink-muted dark:text-slate-400 break-words">
+                          {details}
+                        </div>
                       )}
                     </div>
-                    <span className="px-2 py-0.5 rounded-full bg-surface border border-hairline text-xs font-extrabold text-ink tabular-nums shrink-0">
+                    <span className="px-2 py-0.5 rounded-full bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-700 text-xs font-extrabold text-ink dark:text-slate-100 tabular-nums shrink-0">
                       {current}/{target}
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
+                    {current > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateAutopilot(item, String(clampAutopilotStep(item.status_value, -1)))
+                        }
+                        aria-label={t('autopilot.decrementAria', { title: itemTitle })}
+                        className="min-w-[48px] min-h-[44px] px-3 rounded-xl border bg-surface dark:bg-slate-900 border-hairline dark:border-slate-700 text-ink-muted dark:text-slate-300 hover:text-ink dark:hover:text-slate-100 hover:border-accent/40 dark:hover:border-teal-600 text-xs font-extrabold tabular-nums shrink-0 transition-colors"
+                      >
+                        -1
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={done}
-                      onClick={() => onUpdateAutopilot(item, String(Math.min(target, current + 1)))}
-                      className="flex-1 min-h-[44px] rounded-xl bg-accent disabled:bg-sage-text text-white text-xs font-bold flex items-center justify-center gap-1"
+                      onClick={() =>
+                        onUpdateAutopilot(
+                          item,
+                          String(clampAutopilotStep(item.status_value, 1, item.target_value)),
+                        )
+                      }
+                      className="flex-1 min-h-[44px] rounded-xl bg-accent hover:bg-accent-hover dark:bg-teal-600 dark:hover:bg-teal-500 disabled:bg-sage-text dark:disabled:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1 transition-colors"
                     >
                       <Check className="w-4 h-4" />
                       {done ? t('autopilot.completedBadge') : t('autopilot.markDone')}
@@ -620,20 +649,39 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
 
       {/* 12-Dot Visual Audio Capture Meter */}
       {audioItem && (
-        <section className="rounded-3xl bg-surface border border-hairline shadow-sm p-4 space-y-3">
+        <section className="rounded-3xl bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-800 shadow-sm p-4 space-y-3">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <div className="flex items-center gap-2 text-xs font-extrabold text-ink">
-                <Headphones className="w-4 h-4 text-accent shrink-0" />
+              <div className="flex items-center gap-2 text-xs font-extrabold text-ink dark:text-slate-100">
+                <Headphones className="w-4 h-4 text-accent dark:text-teal-400 shrink-0" />
                 <span>{t('autopilot.audioCaptureTitle')}</span>
               </div>
-              <p className="text-[11px] text-ink-muted mt-0.5 break-words">
+              <p className="text-[11px] text-ink-muted dark:text-slate-400 mt-0.5 break-words">
                 {getAutopilotTitle(audioItem, lang)}
               </p>
             </div>
-            <span className="text-xs font-extrabold text-tealsoft-text tabular-nums shrink-0">
-              {audioCount}/12
-            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {audioCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateAutopilot(
+                      audioItem,
+                      String(clampAutopilotStep(audioItem.status_value, -1)),
+                    )
+                  }
+                  aria-label={t('autopilot.decrementAria', {
+                    title: getAutopilotTitle(audioItem, lang),
+                  })}
+                  className="min-w-[38px] min-h-[34px] px-2 rounded-xl border bg-canvas dark:bg-slate-800 border-hairline dark:border-slate-700 text-ink-muted dark:text-slate-300 hover:text-ink dark:hover:text-slate-100 hover:border-accent/40 dark:hover:border-teal-600 text-[11px] font-extrabold tabular-nums transition-colors"
+                >
+                  -1
+                </button>
+              )}
+              <span className="text-xs font-extrabold text-tealsoft-text dark:text-teal-300 tabular-nums shrink-0">
+                {audioCount}/12
+              </span>
+            </div>
           </div>
           <div className="grid grid-cols-6 gap-2">
             {Array.from({ length: 12 }).map((_, i) => {
@@ -649,8 +697,8 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
                   aria-label={`${i + 1} / 12`}
                   className={`min-h-[44px] rounded-2xl border text-xs font-extrabold tabular-nums transition-colors ${
                     filled
-                      ? 'bg-accent border-accent text-white shadow-sm'
-                      : 'bg-canvas border-hairline text-ink-soft hover:border-accent/40'
+                      ? 'bg-accent border-accent dark:bg-teal-600 dark:border-teal-500 text-white shadow-sm'
+                      : 'bg-canvas border-hairline dark:bg-slate-800/70 dark:border-slate-700 text-ink-soft dark:text-slate-400 hover:border-accent/40 dark:hover:border-teal-500/60'
                   }`}
                 >
                   {i + 1}
@@ -658,7 +706,7 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
               );
             })}
           </div>
-          <p className="text-[11px] text-ink-soft">
+          <p className="text-[11px] text-ink-soft dark:text-slate-400">
             {t('autopilot.audioCaptureProgress', { done: audioCount, total: 12 })} ·{' '}
             {t('autopilot.audioCaptureHint')}
           </p>
@@ -667,28 +715,33 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
 
       {/* Other Active Floor Routines */}
       {otherFloorItems.length > 0 && (
-        <section className="rounded-3xl bg-surface border border-hairline shadow-sm p-4 space-y-2.5">
-          <h2 className="text-xs font-extrabold text-ink">{t('autopilot.floorsTitle')}</h2>
+        <section className="rounded-3xl bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-800 shadow-sm p-4 space-y-2.5">
+          <h2 className="text-xs font-extrabold text-ink dark:text-slate-100">
+            {t('autopilot.floorsTitle')}
+          </h2>
           {otherFloorItems.map((item) => {
             const target = Math.max(1, parseCounter(item.target_value));
             const current = Math.min(target, parseCounter(item.status_value));
             const done = current >= target;
             const details = getAutopilotNotes(item, lang);
             const missingReq = missingById.get(item.id);
+            const itemTitle = getAutopilotTitle(item, lang);
             return (
               <div
                 key={item.id}
                 className={`rounded-2xl border p-3 flex items-center justify-between gap-2 ${
-                  missingReq ? 'bg-amberwarm-bg/35 border-amberwarm-border' : 'bg-canvas border-hairline'
+                  missingReq
+                    ? 'bg-amberwarm-bg/35 border-amberwarm-border dark:bg-amber-950/35 dark:border-amber-800/60'
+                    : 'bg-canvas border-hairline dark:bg-slate-800/60 dark:border-slate-700'
                 }`}
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[10px] font-bold uppercase text-ink-soft">
+                    <span className="text-[10px] font-bold uppercase text-ink-soft dark:text-slate-400">
                       {labelCategory(item.category)} · {labelFreq(item.frequency)}
                     </span>
                     {missingReq && (
-                      <span className="px-1.5 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-[10px] font-extrabold tabular-nums">
+                      <span className="px-1.5 py-0.5 rounded-full bg-amberwarm-bg dark:bg-amber-950/60 border border-amberwarm-border dark:border-amber-800/60 text-amberwarm-text dark:text-amber-300 text-[10px] font-extrabold tabular-nums">
                         {t('coreGate.requiredNowPill', {
                           current: missingReq.current,
                           required: missingReq.required,
@@ -696,27 +749,46 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
                       </span>
                     )}
                   </div>
-                  <div className="text-xs font-bold text-ink leading-snug break-words">
-                    {getAutopilotTitle(item, lang)}
+                  <div className="text-xs font-bold text-ink dark:text-slate-100 leading-snug break-words">
+                    {itemTitle}
                   </div>
                   {details && (
-                    <div className="text-[11px] text-ink-muted leading-snug break-words">
+                    <div className="text-[11px] text-ink-muted dark:text-slate-400 leading-snug break-words">
                       {details}
                     </div>
                   )}
                 </div>
-                <button
-                  type="button"
-                  disabled={done}
-                  onClick={() => onUpdateAutopilot(item, String(Math.min(target, current + 1)))}
-                  className={`min-w-[54px] min-h-[44px] px-2 rounded-xl border text-xs font-extrabold tabular-nums shrink-0 ${
-                    done
-                      ? 'bg-sage-bg border-sage-border text-sage-text cursor-default'
-                      : 'bg-surface border-hairline text-accent'
-                  }`}
-                >
-                  {current}/{target}
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {current > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateAutopilot(item, String(clampAutopilotStep(item.status_value, -1)))
+                      }
+                      aria-label={t('autopilot.decrementAria', { title: itemTitle })}
+                      className="min-w-[38px] min-h-[44px] px-2 rounded-xl border bg-surface dark:bg-slate-900 border-hairline dark:border-slate-700 text-ink-muted dark:text-slate-300 hover:text-ink dark:hover:text-slate-100 hover:border-accent/40 dark:hover:border-teal-600 text-xs font-extrabold tabular-nums transition-colors"
+                    >
+                      -1
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={done}
+                    onClick={() =>
+                      onUpdateAutopilot(
+                        item,
+                        String(clampAutopilotStep(item.status_value, 1, item.target_value)),
+                      )
+                    }
+                    className={`min-w-[54px] min-h-[44px] px-2 rounded-xl border text-xs font-extrabold tabular-nums shrink-0 ${
+                      done
+                        ? 'bg-sage-bg border-sage-border text-sage-text dark:bg-emerald-950/50 dark:border-emerald-800/60 dark:text-emerald-300 cursor-default'
+                        : 'bg-surface border-hairline dark:bg-slate-900 dark:border-slate-700 text-accent dark:text-teal-400 hover:border-accent/40 dark:hover:border-teal-600'
+                    }`}
+                  >
+                    {current}/{target}
+                  </button>
+                </div>
               </div>
             );
           })}
@@ -724,22 +796,24 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
       )}
 
       {/* Layer 3 — Active Watchers */}
-      <section className="rounded-3xl bg-surface border border-hairline shadow-sm p-4 space-y-3">
+      <section className="rounded-3xl bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-800 shadow-sm p-4 space-y-3">
         <div>
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-extrabold text-ink min-w-0">
-              <Tag className="w-4 h-4 text-accent shrink-0" />
+            <div className="flex items-center gap-2 text-xs font-extrabold text-ink dark:text-slate-100 min-w-0">
+              <Tag className="w-4 h-4 text-accent dark:text-teal-400 shrink-0" />
               <span className="truncate">{t('autopilot.watchersTitle')}</span>
             </div>
-            <span className="px-2 py-0.5 rounded-full bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text text-[10px] font-bold tabular-nums shrink-0">
+            <span className="px-2 py-0.5 rounded-full bg-tealsoft-bg dark:bg-teal-950/50 border border-tealsoft-border dark:border-teal-800/60 text-tealsoft-text dark:text-teal-300 text-[10px] font-bold tabular-nums shrink-0">
               {activeWatchers.length}
             </span>
           </div>
-          <p className="text-[11px] text-ink-muted mt-0.5">{t('autopilot.watchersSub')}</p>
+          <p className="text-[11px] text-ink-muted dark:text-slate-400 mt-0.5">
+            {t('autopilot.watchersSub')}
+          </p>
         </div>
 
         {activeWatchers.length === 0 ? (
-          <p className="text-xs text-ink-soft">{t('autopilot.watchersEmpty')}</p>
+          <p className="text-xs text-ink-soft dark:text-slate-400">{t('autopilot.watchersEmpty')}</p>
         ) : (
           <div className="space-y-2">{activeWatchers.map((pw) => renderWatcherCard(pw, true))}</div>
         )}
@@ -750,7 +824,7 @@ export const AutopilotView: React.FC<AutopilotViewProps> = ({
               type="button"
               onClick={() => setPendingOpen((o) => !o)}
               aria-expanded={pendingOpen}
-              className="inline-flex min-h-[40px] px-3 rounded-full bg-canvas border border-hairline text-[11px] font-bold text-ink-muted items-center gap-1.5"
+              className="inline-flex min-h-[40px] px-3 rounded-full bg-canvas dark:bg-slate-800 border border-hairline dark:border-slate-700 text-[11px] font-bold text-ink-muted dark:text-slate-300 items-center gap-1.5"
             >
               <span>{t('autopilot.pendingSetupPill', { count: pendingSetup.length })}</span>
               {pendingOpen ? (

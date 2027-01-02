@@ -1,16 +1,23 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, Lock, PlayCircle, ShieldCheck, Globe } from 'lucide-react';
+import { Eye, EyeOff, Globe, Lock, Moon, PlayCircle, ShieldCheck, Sun } from 'lucide-react';
 import type { Lang, VaultCredentials } from '../types/gtd';
 import { useI18n } from '../lib/i18n';
 
 interface UnlockVaultProps {
   onUnlock: (creds: VaultCredentials, skipVerify?: boolean) => Promise<'ok' | 'unauthorized' | 'network'>;
   onDemo: () => void;
+  isDark?: boolean;
+  onToggleTheme?: () => void;
 }
 
 const LANGS: Lang[] = ['EN', 'IT', 'ES', 'PT'];
 
-export const UnlockVault: React.FC<UnlockVaultProps> = ({ onUnlock, onDemo }) => {
+export const UnlockVault: React.FC<UnlockVaultProps> = ({
+  onUnlock,
+  onDemo,
+  isDark = false,
+  onToggleTheme,
+}) => {
   const { lang, setLang, t } = useI18n();
   const [url, setUrl] = useState('');
   const [token, setToken] = useState('');
@@ -51,36 +58,55 @@ export const UnlockVault: React.FC<UnlockVaultProps> = ({ onUnlock, onDemo }) =>
   };
 
   return (
-    <div className="min-h-screen bg-canvas flex flex-col items-center justify-center px-4 py-8">
+    <div className="min-h-screen bg-canvas dark:bg-slate-950 flex flex-col items-center justify-center px-4 py-8">
       <div className="w-full max-w-md space-y-5">
-        {/* Language switcher */}
-        <div className="flex items-center justify-end gap-1">
-          <Globe className="w-4 h-4 text-ink-soft mr-1" />
-          {LANGS.map((l) => (
+        {/* Language & theme switcher */}
+        <div className="flex items-center justify-between gap-2">
+          {onToggleTheme ? (
             <button
-              key={l}
               type="button"
-              onClick={() => setLang(l)}
-              className={`min-w-[44px] min-h-[44px] rounded-xl text-xs font-bold transition-colors ${
-                lang === l
-                  ? 'bg-accent text-white shadow-sm'
-                  : 'bg-surface border border-hairline text-ink-muted hover:text-ink'
-              }`}
+              onClick={onToggleTheme}
+              aria-label={isDark ? t('settings.switchToLightAria') : t('settings.switchToDarkAria')}
+              title={isDark ? t('settings.switchToLightAria') : t('settings.switchToDarkAria')}
+              className="min-w-[44px] min-h-[44px] rounded-xl bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-800 text-ink-muted dark:text-slate-300 flex items-center justify-center transition-colors"
             >
-              {l}
+              {isDark ? <Sun className="w-4 h-4 text-amber-300" /> : <Moon className="w-4 h-4" />}
             </button>
-          ))}
+          ) : (
+            <span />
+          )}
+          <div className="flex items-center gap-1">
+            <Globe className="w-4 h-4 text-ink-soft dark:text-slate-400 mr-1" />
+            {LANGS.map((l) => (
+              <button
+                key={l}
+                type="button"
+                onClick={() => setLang(l)}
+                className={`min-w-[44px] min-h-[44px] rounded-xl text-xs font-bold transition-colors ${
+                  lang === l
+                    ? 'bg-accent dark:bg-teal-600 text-white shadow-sm'
+                    : 'bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-800 text-ink-muted dark:text-slate-300 hover:text-ink dark:hover:text-slate-100'
+                }`}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Main Card */}
-        <div className="bg-surface border border-hairline rounded-3xl p-6 shadow-sm space-y-5">
+        <div className="bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-800 rounded-3xl p-6 shadow-sm space-y-5">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-accent flex items-center justify-center text-white shrink-0">
+            <div className="w-12 h-12 rounded-2xl bg-accent dark:bg-teal-600 flex items-center justify-center text-white shrink-0">
               <Lock className="w-6 h-6" />
             </div>
             <div className="min-w-0">
-              <h1 className="text-xl font-extrabold text-ink tracking-tight">{t('vault.title')}</h1>
-              <p className="text-xs text-ink-muted leading-snug">{t('vault.subtitle')}</p>
+              <h1 className="text-xl font-extrabold text-ink dark:text-slate-100 tracking-tight">
+                {t('vault.title')}
+              </h1>
+              <p className="text-xs text-ink-muted dark:text-slate-400 leading-snug">
+                {t('vault.subtitle')}
+              </p>
             </div>
           </div>
 
@@ -88,7 +114,7 @@ export const UnlockVault: React.FC<UnlockVaultProps> = ({ onUnlock, onDemo }) =>
             <div>
               <label
                 htmlFor="vault-url"
-                className="block text-xs font-semibold text-ink-muted mb-1.5"
+                className="block text-xs font-semibold text-ink-muted dark:text-slate-300 mb-1.5"
               >
                 {t('vault.urlLabel')}
               </label>
@@ -101,14 +127,14 @@ export const UnlockVault: React.FC<UnlockVaultProps> = ({ onUnlock, onDemo }) =>
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
                 placeholder={t('vault.urlPlaceholder')}
-                className="w-full min-h-[48px] px-3.5 rounded-2xl border border-hairline bg-canvas text-sm text-ink placeholder:text-ink-soft focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent"
+                className="w-full min-h-[48px] px-3.5 rounded-2xl border border-hairline dark:border-slate-700 bg-canvas dark:bg-slate-800 text-sm text-ink dark:text-slate-100 placeholder:text-ink-soft dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-accent/30 dark:focus:ring-teal-500/30 focus:border-accent dark:focus:border-teal-500"
               />
             </div>
 
             <div>
               <label
                 htmlFor="vault-token"
-                className="block text-xs font-semibold text-ink-muted mb-1.5"
+                className="block text-xs font-semibold text-ink-muted dark:text-slate-300 mb-1.5"
               >
                 {t('vault.tokenLabel')}
               </label>
@@ -122,24 +148,26 @@ export const UnlockVault: React.FC<UnlockVaultProps> = ({ onUnlock, onDemo }) =>
                   value={token}
                   onChange={(e) => setToken(e.target.value)}
                   placeholder={t('vault.tokenPlaceholder')}
-                  className="w-full min-h-[48px] pl-3.5 pr-12 rounded-2xl border border-hairline bg-canvas text-sm text-ink placeholder:text-ink-soft focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent"
+                  className="w-full min-h-[48px] pl-3.5 pr-12 rounded-2xl border border-hairline dark:border-slate-700 bg-canvas dark:bg-slate-800 text-sm text-ink dark:text-slate-100 placeholder:text-ink-soft dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-accent/30 dark:focus:ring-teal-500/30 focus:border-accent dark:focus:border-teal-500"
                 />
                 <button
                   type="button"
                   onClick={() => setShowToken((s) => !s)}
                   aria-label={showToken ? t('common.hide') : t('common.show')}
-                  className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-ink-soft hover:text-ink"
+                  className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-ink-soft dark:text-slate-400 hover:text-ink dark:hover:text-slate-100"
                 >
                   {showToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
-              <p className="mt-1.5 text-[11px] text-ink-soft">{t('vault.passwordHint')}</p>
+              <p className="mt-1.5 text-[11px] text-ink-soft dark:text-slate-400">
+                {t('vault.passwordHint')}
+              </p>
             </div>
 
             {errorKey && (
               <div
                 role="alert"
-                className="rounded-2xl bg-amberwarm-bg border border-amberwarm-border px-3.5 py-2.5 text-xs font-medium text-amberwarm-text"
+                className="rounded-2xl bg-amberwarm-bg dark:bg-amber-950/50 border border-amberwarm-border dark:border-amber-800/60 px-3.5 py-2.5 text-xs font-medium text-amberwarm-text dark:text-amber-300"
               >
                 {t(errorKey)}
               </div>
@@ -148,7 +176,7 @@ export const UnlockVault: React.FC<UnlockVaultProps> = ({ onUnlock, onDemo }) =>
             <button
               type="submit"
               disabled={loading}
-              className="w-full min-h-[48px] rounded-2xl bg-accent hover:bg-accent-hover disabled:opacity-60 text-white text-sm font-bold shadow-sm transition-colors"
+              className="w-full min-h-[48px] rounded-2xl bg-accent hover:bg-accent-hover dark:bg-teal-600 dark:hover:bg-teal-500 disabled:opacity-60 text-white text-sm font-bold shadow-sm transition-colors"
             >
               {loading ? t('vault.unlocking') : t('vault.unlockBtn')}
             </button>
@@ -157,25 +185,25 @@ export const UnlockVault: React.FC<UnlockVaultProps> = ({ onUnlock, onDemo }) =>
               <button
                 type="button"
                 onClick={handleSaveOffline}
-                className="w-full min-h-[44px] rounded-2xl bg-surface border border-hairline text-ink text-xs font-semibold hover:bg-canvas"
+                className="w-full min-h-[44px] rounded-2xl bg-surface dark:bg-slate-800 border border-hairline dark:border-slate-700 text-ink dark:text-slate-200 text-xs font-semibold hover:bg-canvas dark:hover:bg-slate-700"
               >
                 {t('vault.saveOfflineBtn')}
               </button>
             )}
           </form>
 
-          <div className="pt-2 border-t border-hairline space-y-3">
+          <div className="pt-2 border-t border-hairline dark:border-slate-800 space-y-3">
             <button
               type="button"
               onClick={onDemo}
-              className="w-full min-h-[46px] rounded-2xl bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text text-sm font-bold flex items-center justify-center gap-2 hover:opacity-90 transition-opacity"
+              className="w-full min-h-[46px] rounded-2xl bg-tealsoft-bg dark:bg-teal-950/50 border border-tealsoft-border dark:border-teal-800/60 text-tealsoft-text dark:text-teal-300 text-sm font-bold flex items-center justify-center gap-2 hover:opacity-90 transition-opacity"
             >
               <PlayCircle className="w-4 h-4" />
               {t('vault.demoBtn')}
             </button>
 
-            <div className="flex items-start gap-2 text-[11px] text-ink-soft leading-relaxed">
-              <ShieldCheck className="w-4 h-4 text-sage-text shrink-0 mt-0.5" />
+            <div className="flex items-start gap-2 text-[11px] text-ink-soft dark:text-slate-400 leading-relaxed">
+              <ShieldCheck className="w-4 h-4 text-sage-text dark:text-emerald-400 shrink-0 mt-0.5" />
               <span>{t('vault.privacyNote')}</span>
             </div>
           </div>

@@ -1,12 +1,16 @@
-import type { LocalPrefs, VaultCredentials } from '../types/gtd';
+import type { LocalPrefs, ThemeMode, VaultCredentials } from '../types/gtd';
 
 const VAULT_KEY = 'kinetic_gtd_vault_v1';
 const CACHE_KEY = 'kinetic_gtd_cache_v1';
 const QUEUE_KEY = 'kinetic_gtd_queue_v1';
 const PREFS_KEY = 'kinetic_gtd_prefs_v1';
 
+export const THEME_COLOR_LIGHT = '#FAF9F6';
+export const THEME_COLOR_DARK = '#020617';
+
 export const DEFAULT_PREFS: LocalPrefs = {
   activeLang: 'EN',
+  themeMode: 'system',
   rawEnergyPct: 55,
   morningMode: 'RECOVERY',
   partnerBusyWeekend: false,
@@ -18,6 +22,51 @@ export const DEFAULT_PREFS: LocalPrefs = {
     fulfillmentLived: 3,
   },
 };
+
+export function sanitizeThemeMode(val: unknown): ThemeMode {
+  const s = typeof val === 'string' ? val.trim().toLowerCase() : '';
+  if (s === 'light' || s === 'dark' || s === 'system') return s;
+  return 'system';
+}
+
+export function resolveEffectiveTheme(
+  mode: ThemeMode,
+  systemPrefersDark: boolean,
+): 'light' | 'dark' {
+  if (mode === 'dark') return 'dark';
+  if (mode === 'light') return 'light';
+  return systemPrefersDark ? 'dark' : 'light';
+}
+
+export function getNextQuickToggleTheme(
+  mode: ThemeMode,
+  systemPrefersDark: boolean,
+): 'light' | 'dark' {
+  return resolveEffectiveTheme(mode, systemPrefersDark) === 'dark' ? 'light' : 'dark';
+}
+
+export function applyThemeToDocument(
+  mode: ThemeMode,
+  systemPrefersDark: boolean,
+): 'light' | 'dark' {
+  const effective = resolveEffectiveTheme(mode, systemPrefersDark);
+  if (typeof document === 'undefined') return effective;
+  const root = document.documentElement;
+  if (effective === 'dark') {
+    root.classList.add('dark');
+  } else {
+    root.classList.remove('dark');
+  }
+  root.style.colorScheme = effective;
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) {
+    metaTheme.setAttribute(
+      'content',
+      effective === 'dark' ? THEME_COLOR_DARK : THEME_COLOR_LIGHT,
+    );
+  }
+  return effective;
+}
 
 export function getVaultCreds(): VaultCredentials | null {
   try {
@@ -94,6 +143,7 @@ function sanitizeLocalPrefs(raw: Record<string, unknown>): LocalPrefs {
   return {
     ...DEFAULT_PREFS,
     ...parsed,
+    themeMode: sanitizeThemeMode(parsed.themeMode),
     ...(cleanOverrideDate ? { coreGateOverrideDate: cleanOverrideDate } : {}),
     ...(cleanLastResetDate ? { lastCoreResetDate: cleanLastResetDate } : {}),
     ...(cleanLastWeeklyResetWeek ? { lastCoreWeeklyResetWeek: cleanLastWeeklyResetWeek } : {}),

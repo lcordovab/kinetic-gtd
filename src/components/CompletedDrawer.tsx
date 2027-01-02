@@ -43,29 +43,29 @@ function getQualBadgeStyle(tag: string): { labelKey?: string; className: string 
   if (s.includes('energy')) {
     return {
       labelKey: 'tags.energyRefunded',
-      className: 'bg-sage-bg border-sage-border text-sage-text',
+      className: 'bg-sage-bg dark:bg-emerald-950/45 border-sage-border dark:border-emerald-800/60 text-sage-text dark:text-emerald-300',
     };
   }
   if (s.includes('leverage') || s.includes('strategic')) {
     return {
       labelKey: 'tags.strategicLeverage',
-      className: 'bg-indigosoft-bg border-indigosoft-border text-indigosoft-text',
+      className: 'bg-indigosoft-bg dark:bg-indigo-950/45 border-indigosoft-border dark:border-indigo-800/60 text-indigosoft-text dark:text-indigo-300',
     };
   }
   if (s.includes('fulfill')) {
     return {
       labelKey: 'tags.fulfillmentLived',
-      className: 'bg-amberwarm-bg border-amberwarm-border text-amberwarm-text',
+      className: 'bg-amberwarm-bg dark:bg-amber-950/45 border-amberwarm-border dark:border-amber-800/60 text-amberwarm-text dark:text-amber-300',
     };
   }
   if (s.includes('peace')) {
     return {
       labelKey: 'tags.peaceProtected',
-      className: 'bg-tealsoft-bg border-tealsoft-border text-tealsoft-text',
+      className: 'bg-tealsoft-bg dark:bg-teal-950/45 border-tealsoft-border dark:border-teal-800/60 text-tealsoft-text dark:text-teal-300',
     };
   }
   return {
-    className: 'bg-surface border-hairline text-ink-muted',
+    className: 'bg-surface dark:bg-slate-900 border-hairline dark:border-slate-700 text-ink-muted dark:text-slate-300',
   };
 }
 
@@ -238,26 +238,26 @@ export const CompletedDrawer: React.FC<CompletedDrawerProps> = ({
     return (
       <article
         key={item.key}
-        className="rounded-2xl bg-canvas border border-hairline p-3.5 space-y-2.5"
+        className="rounded-2xl bg-canvas dark:bg-slate-800/60 border border-hairline dark:border-slate-800 p-3.5 space-y-2.5"
       >
         <div className="flex items-start justify-between gap-2.5">
           <div className="min-w-0 flex-1 space-y-1">
-            <h3 className="text-sm font-extrabold text-ink leading-snug break-words flex items-start gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-sage-text shrink-0 mt-0.5" aria-hidden="true" />
+            <h3 className="text-sm font-extrabold text-ink dark:text-slate-100 leading-snug break-words flex items-start gap-1.5">
+              <CheckCircle2 className="w-4 h-4 text-sage-text dark:text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
               <span className="min-w-0">{title}</span>
             </h3>
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted tabular-nums">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted dark:text-slate-400 tabular-nums">
               <span className="inline-flex items-center gap-1 font-medium">
-                <Clock className="w-3 h-3 text-ink-soft shrink-0" aria-hidden="true" />
+                <Clock className="w-3 h-3 text-ink-soft dark:text-slate-500 shrink-0" aria-hidden="true" />
                 <span>{formatCompletedTimestamp(item, lang, nowMs, t)}</span>
               </span>
               {item.context && (
-                <span className="px-2 py-0.5 rounded-full bg-surface border border-hairline font-semibold">
+                <span className="px-2 py-0.5 rounded-full bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-700 font-semibold">
                   {item.context}
                 </span>
               )}
               {item.projectCode && (
-                <span className="px-2 py-0.5 rounded-full bg-surface border border-hairline font-semibold">
+                <span className="px-2 py-0.5 rounded-full bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-700 font-semibold">
                   {item.projectCode}
                 </span>
               )}
@@ -268,7 +268,7 @@ export const CompletedDrawer: React.FC<CompletedDrawerProps> = ({
             type="button"
             onClick={() => onReopen(item)}
             aria-label={actionAria}
-            className="shrink-0 min-h-[40px] px-3 rounded-xl bg-surface border border-hairline hover:border-accent/40 hover:text-accent text-ink text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap"
+            className="shrink-0 min-h-[40px] px-3 rounded-xl bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-700 hover:border-accent/40 dark:hover:border-teal-500/50 hover:text-accent dark:hover:text-teal-400 text-ink dark:text-slate-100 text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap"
           >
             <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>{actionLabel}</span>
@@ -280,14 +280,14 @@ export const CompletedDrawer: React.FC<CompletedDrawerProps> = ({
             {hasDelta && deltaText && (
               <span
                 className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[10px] font-bold ${
-                  tagStyle?.className ?? 'bg-tealsoft-bg border-tealsoft-border text-tealsoft-text'
+                  tagStyle?.className ?? 'bg-tealsoft-bg dark:bg-teal-950/45 border-tealsoft-border dark:border-teal-800/60 text-tealsoft-text dark:text-teal-300'
                 }`}
               >
                 {deltaText}
               </span>
             )}
             {item.notes && (
-              <p className="text-xs text-ink-muted leading-relaxed break-words">{item.notes}</p>
+              <p className="text-xs text-ink-muted dark:text-slate-400 leading-relaxed break-words">{item.notes}</p>
             )}
           </div>
         )}
@@ -303,26 +303,26 @@ export const CompletedDrawer: React.FC<CompletedDrawerProps> = ({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 bg-ink/40 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
+      className="fixed inset-0 z-50 bg-ink/40 dark:bg-black/65 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
     >
-      <div className="w-full max-w-lg bg-surface border border-hairline rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col max-h-[88vh] overflow-hidden">
+      <div className="w-full max-w-lg bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-800 rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col max-h-[88vh] overflow-hidden">
         {/* Drawer Header */}
-        <div className="px-4 pt-4 pb-3 border-b border-hairline flex items-start justify-between gap-2 shrink-0">
+        <div className="px-4 pt-4 pb-3 border-b border-hairline dark:border-slate-800 flex items-start justify-between gap-2 shrink-0">
           <div className="min-w-0 flex-1">
             <div className="flex items-start gap-2">
-              <div className="w-8 h-8 rounded-xl bg-sage-bg border border-sage-border text-sage-text flex items-center justify-center shrink-0 mt-0.5">
+              <div className="w-8 h-8 rounded-xl bg-sage-bg dark:bg-emerald-950/45 border border-sage-border dark:border-emerald-800/60 text-sage-text dark:text-emerald-300 flex items-center justify-center shrink-0 mt-0.5">
                 <History className="w-4 h-4" />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <h2 className="text-base font-extrabold text-ink leading-tight">
+                  <h2 className="text-base font-extrabold text-ink dark:text-slate-100 leading-tight">
                     {t('completed.drawerTitle')}
                   </h2>
-                  <span className="px-2 py-0.5 rounded-full bg-sage-bg border border-sage-border text-sage-text text-[11px] font-bold tabular-nums shrink-0">
+                  <span className="px-2 py-0.5 rounded-full bg-sage-bg dark:bg-emerald-950/45 border border-sage-border dark:border-emerald-800/60 text-sage-text dark:text-emerald-300 text-[11px] font-bold tabular-nums shrink-0">
                     {selectedItems.length}
                   </span>
                 </div>
-                <p className="text-[11px] text-ink-muted leading-snug mt-0.5 break-words">
+                <p className="text-[11px] text-ink-muted dark:text-slate-400 leading-snug mt-0.5 break-words">
                   {selectedItems.length === 0
                     ? t('completed.drawerSubtitleEmpty')
                     : selectedItems.length === 1
@@ -337,15 +337,15 @@ export const CompletedDrawer: React.FC<CompletedDrawerProps> = ({
             type="button"
             onClick={onClose}
             aria-label={t('common.close')}
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-ink-muted hover:text-ink hover:bg-canvas transition-colors shrink-0"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-ink-muted dark:text-slate-400 hover:text-ink dark:hover:text-slate-100 hover:bg-canvas dark:hover:bg-slate-800 transition-colors shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Window Switcher */}
-        <div className="px-4 py-2.5 bg-canvas/60 border-b border-hairline shrink-0">
-          <div className="grid grid-cols-3 gap-1.5 bg-surface border border-hairline rounded-2xl p-1">
+        <div className="px-4 py-2.5 bg-canvas/60 dark:bg-slate-950/50 border-b border-hairline dark:border-slate-800 shrink-0">
+          <div className="grid grid-cols-3 gap-1.5 bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-800 rounded-2xl p-1">
             {windowTabs.map((tab) => {
               const isActive = selectedWindow === tab.id;
               return (
@@ -355,14 +355,14 @@ export const CompletedDrawer: React.FC<CompletedDrawerProps> = ({
                   onClick={() => setSelectedWindow(tab.id)}
                   className={`min-h-[40px] px-1.5 rounded-xl text-[11px] font-bold transition-colors flex items-center justify-center gap-1 ${
                     isActive
-                      ? 'bg-accent text-white shadow-sm'
-                      : 'text-ink-muted hover:text-ink'
+                      ? 'bg-accent dark:bg-teal-600 text-white shadow-sm'
+                      : 'text-ink-muted dark:text-slate-400 hover:text-ink dark:hover:text-slate-100'
                   }`}
                 >
                   <span className="truncate">{tab.label}</span>
                   <span
                     className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums shrink-0 ${
-                      isActive ? 'bg-white/20 text-white' : 'bg-canvas text-ink-soft'
+                      isActive ? 'bg-white/20 text-white' : 'bg-canvas dark:bg-slate-800 text-ink-soft dark:text-slate-400'
                     }`}
                   >
                     {tab.count}
@@ -376,12 +376,12 @@ export const CompletedDrawer: React.FC<CompletedDrawerProps> = ({
         {/* Grouped Completed Items */}
         <div className="flex-1 overflow-y-auto px-4 py-3 space-y-4">
           {selectedItems.length === 0 ? (
-            <div className="rounded-3xl bg-canvas border border-hairline p-6 text-center space-y-2 my-2">
-              <div className="w-12 h-12 rounded-2xl bg-sage-bg border border-sage-border text-sage-text mx-auto flex items-center justify-center">
+            <div className="rounded-3xl bg-canvas dark:bg-slate-800/60 border border-hairline dark:border-slate-800 p-6 text-center space-y-2 my-2">
+              <div className="w-12 h-12 rounded-2xl bg-sage-bg dark:bg-emerald-950/45 border border-sage-border dark:border-emerald-800/60 text-sage-text dark:text-emerald-300 mx-auto flex items-center justify-center">
                 <Sparkles className="w-5 h-5" />
               </div>
-              <div className="text-sm font-extrabold text-ink">{t('completed.emptyTitle')}</div>
-              <p className="text-xs text-ink-muted leading-relaxed max-w-xs mx-auto">
+              <div className="text-sm font-extrabold text-ink dark:text-slate-100">{t('completed.emptyTitle')}</div>
+              <p className="text-xs text-ink-muted dark:text-slate-400 leading-relaxed max-w-xs mx-auto">
                 {emptyBody}
               </p>
             </div>
@@ -389,11 +389,11 @@ export const CompletedDrawer: React.FC<CompletedDrawerProps> = ({
             visibleGroups.map((group) => (
               <section key={group.key} className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-ink-muted">
-                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-sage-text" />
+                  <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-ink-muted dark:text-slate-400">
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-sage-text dark:text-emerald-400" />
                     <span>{group.label}</span>
                   </div>
-                  <span className="px-2 py-0.5 rounded-full bg-sage-bg border border-sage-border text-sage-text text-[10px] font-bold tabular-nums">
+                  <span className="px-2 py-0.5 rounded-full bg-sage-bg dark:bg-emerald-950/45 border border-sage-border dark:border-emerald-800/60 text-sage-text dark:text-emerald-300 text-[10px] font-bold tabular-nums">
                     {group.items.length}
                   </span>
                 </div>

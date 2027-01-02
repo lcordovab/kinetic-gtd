@@ -48,6 +48,7 @@ interface WellnessViewProps {
   dailyFairMeterSeries: DailyFairMeterPoint[];
   nowMs: number;
   completedCount: number;
+  isDark?: boolean;
   onOpenCompleted: (window: CompletedWindow) => void;
   onOpenTile: (tile: WellnessTileKey) => void;
   onOpenWaitingTab: (tab: WaitingType) => void;
@@ -73,6 +74,7 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
   dailyFairMeterSeries,
   nowMs,
   completedCount,
+  isDark = false,
   onOpenCompleted,
   onOpenTile,
   onOpenWaitingTab,
@@ -200,40 +202,44 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
       {/* Header */}
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <h1 className="text-xl font-extrabold text-ink tracking-tight">{t('wellness.title')}</h1>
-          <p className="text-xs text-ink-muted">{t('wellness.subtitle')}</p>
+          <h1 className="text-xl font-extrabold text-ink dark:text-slate-100 tracking-tight">
+            {t('wellness.title')}
+          </h1>
+          <p className="text-xs text-ink-muted dark:text-slate-400">{t('wellness.subtitle')}</p>
         </div>
         <button
           type="button"
           onClick={() => onOpenCompleted('today')}
           aria-label={t('completed.openDrawerAria', { count: completedCount })}
-          className="shrink-0 min-h-[44px] px-3 rounded-2xl bg-surface border border-hairline hover:border-sage-border hover:bg-sage-bg/50 text-ink text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors"
+          className="shrink-0 min-h-[44px] px-3 rounded-2xl bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-800 hover:border-sage-border dark:hover:border-emerald-700 hover:bg-sage-bg/50 dark:hover:bg-emerald-950/40 text-ink dark:text-slate-100 text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors"
         >
-          <History className="w-4 h-4 text-sage-text shrink-0" />
+          <History className="w-4 h-4 text-sage-text dark:text-emerald-400 shrink-0" />
           <span>{t('completed.triggerLabel')}</span>
-          <span className="px-1.5 py-0.5 rounded-full bg-sage-bg border border-sage-border text-sage-text text-[10px] font-bold tabular-nums">
+          <span className="px-1.5 py-0.5 rounded-full bg-sage-bg dark:bg-emerald-950/60 border border-sage-border dark:border-emerald-800/60 text-sage-text dark:text-emerald-300 text-[10px] font-bold tabular-nums">
             {completedCount}
           </span>
         </button>
       </div>
 
       {/* Coach Note Banner */}
-      <section className="rounded-3xl bg-tealsoft-bg border border-tealsoft-border p-4 space-y-1.5">
-        <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-tealsoft-text">
+      <section className="rounded-3xl bg-tealsoft-bg dark:bg-teal-950/45 border border-tealsoft-border dark:border-teal-800/60 p-4 space-y-1.5">
+        <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-tealsoft-text dark:text-teal-300">
           <Sparkles className="w-3.5 h-3.5 shrink-0" />
           <span>{t('wellness.coachLabel')}</span>
         </div>
-        <p className="text-sm font-medium text-tealsoft-text leading-relaxed">{coachMessage}</p>
+        <p className="text-sm font-medium text-tealsoft-text dark:text-teal-100 leading-relaxed">
+          {coachMessage}
+        </p>
       </section>
 
       {/* Fair Meter + Zero-Penalty Rest */}
-      <section className="rounded-3xl bg-surface border border-hairline p-4 shadow-sm space-y-3">
+      <section className="rounded-3xl bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-800 p-4 shadow-sm space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <div className="text-xs font-bold text-ink-muted uppercase tracking-wide">
+            <div className="text-xs font-bold text-ink-muted dark:text-slate-400 uppercase tracking-wide">
               {t('wellness.fairMeterTitle')}
             </div>
-            <div className="text-2xl font-extrabold text-ink tabular-nums">
+            <div className="text-2xl font-extrabold text-ink dark:text-slate-100 tabular-nums">
               {t('wellness.fairMeterPoints', { pts: liveFairMeter.points })}
             </div>
           </div>
@@ -241,7 +247,7 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
             <button
               type="button"
               onClick={onLogRest}
-              className="min-h-[44px] px-3 rounded-xl bg-sage-bg border border-sage-border text-sage-text text-xs font-bold flex items-center gap-1"
+              className="min-h-[44px] px-3 rounded-xl bg-sage-bg dark:bg-emerald-950/55 border border-sage-border dark:border-emerald-800/60 text-sage-text dark:text-emerald-300 text-xs font-bold flex items-center gap-1"
             >
               <Coffee className="w-3.5 h-3.5" />
               {t('wellness.restBtn')}
@@ -249,37 +255,37 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
           </div>
         </div>
 
-        <div className="w-full h-2 rounded-full bg-canvas border border-hairline overflow-hidden">
+        <div className="w-full h-2 rounded-full bg-canvas dark:bg-slate-800 border border-hairline dark:border-slate-700 overflow-hidden">
           <div
-            className="h-full rounded-full bg-accent transition-all duration-300"
+            className="h-full rounded-full bg-accent dark:bg-teal-500 transition-all duration-300"
             style={{
               width: `${Math.max(0, Math.min(100, (liveFairMeter.points / chartScale.maxPoints) * 100))}%`,
             }}
           />
         </div>
 
-        <p className="text-[11px] text-ink-soft flex items-center gap-1.5">
-          <CheckCircle2 className="w-3.5 h-3.5 text-sage-text shrink-0" />
+        <p className="text-[11px] text-ink-soft dark:text-slate-400 flex items-center gap-1.5">
+          <CheckCircle2 className="w-3.5 h-3.5 text-sage-text dark:text-emerald-400 shrink-0" />
           <span>{t('wellness.fairMeterZeroPenalty')}</span>
         </p>
       </section>
 
-      {/* 2x2 Pastel Status Matrix */}
+      {/* 2x2 Pastel / Muted Jewel Status Matrix */}
       <section className="grid grid-cols-2 gap-2.5">
         <button
           type="button"
           onClick={() => onOpenTile('prioritizing')}
           aria-label={t('wellness.openTileAria', { title: t('wellness.matrixPrioritizing') })}
-          className="text-left rounded-3xl bg-sage-bg border border-sage-border p-3.5 space-y-1 transition-all hover:shadow-sm active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="text-left rounded-3xl bg-sage-bg dark:bg-emerald-950/45 border border-sage-border dark:border-emerald-800/60 p-3.5 space-y-1 transition-all hover:shadow-sm active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:focus-visible:ring-teal-500"
         >
-          <div className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase tracking-wide text-sage-text">
+          <div className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase tracking-wide text-sage-text dark:text-emerald-300">
             <span className="truncate">{t('wellness.matrixPrioritizing')}</span>
             <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-70" aria-hidden="true" />
           </div>
-          <div className="text-2xl font-extrabold text-sage-text tabular-nums">
+          <div className="text-2xl font-extrabold text-sage-text dark:text-emerald-200 tabular-nums">
             {activeProjects.length}/{projectCap}
           </div>
-          <div className="text-[11px] text-sage-text/85 leading-snug">
+          <div className="text-[11px] text-sage-text/85 dark:text-emerald-300/80 leading-snug">
             {t('wellness.matrixPrioritizingSub', { active: activeProjects.length, cap: projectCap })}
           </div>
         </button>
@@ -288,16 +294,16 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
           type="button"
           onClick={() => onOpenTile('simplified')}
           aria-label={t('wellness.openTileAria', { title: t('wellness.matrixSimplified') })}
-          className="text-left rounded-3xl bg-tealsoft-bg border border-tealsoft-border p-3.5 space-y-1 transition-all hover:shadow-sm active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="text-left rounded-3xl bg-tealsoft-bg dark:bg-teal-950/45 border border-tealsoft-border dark:border-teal-800/60 p-3.5 space-y-1 transition-all hover:shadow-sm active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:focus-visible:ring-teal-500"
         >
-          <div className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase tracking-wide text-tealsoft-text">
+          <div className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase tracking-wide text-tealsoft-text dark:text-teal-300">
             <span className="truncate">{t('wellness.matrixSimplified')}</span>
             <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-70" aria-hidden="true" />
           </div>
-          <div className="text-2xl font-extrabold text-tealsoft-text tabular-nums">
+          <div className="text-2xl font-extrabold text-tealsoft-text dark:text-teal-200 tabular-nums">
             {simplifiedProjects.length + parkedProjects.length + autopilotProjects.length}
           </div>
-          <div className="text-[11px] text-tealsoft-text/85 leading-snug">
+          <div className="text-[11px] text-tealsoft-text/85 dark:text-teal-300/80 leading-snug">
             {autopilotProjects.length > 0
               ? t('wellness.matrixSimplifiedSubWithAutopilot', {
                   count: simplifiedProjects.length,
@@ -315,16 +321,16 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
           type="button"
           onClick={() => onOpenTile('leaks')}
           aria-label={t('wellness.openTileAria', { title: t('wellness.matrixLeaks') })}
-          className="text-left rounded-3xl bg-amberwarm-bg border border-amberwarm-border p-3.5 space-y-1 transition-all hover:shadow-sm active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="text-left rounded-3xl bg-amberwarm-bg dark:bg-amber-950/45 border border-amberwarm-border dark:border-amber-800/60 p-3.5 space-y-1 transition-all hover:shadow-sm active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:focus-visible:ring-teal-500"
         >
-          <div className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase tracking-wide text-amberwarm-text">
+          <div className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase tracking-wide text-amberwarm-text dark:text-amber-300">
             <span className="truncate">{t('wellness.matrixLeaks')}</span>
             <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-70" aria-hidden="true" />
           </div>
-          <div className="text-2xl font-extrabold text-amberwarm-text tabular-nums">
+          <div className="text-2xl font-extrabold text-amberwarm-text dark:text-amber-200 tabular-nums">
             {highLeakTasks.length}
           </div>
-          <div className="text-[11px] text-amberwarm-text/85 leading-snug">
+          <div className="text-[11px] text-amberwarm-text/85 dark:text-amber-300/80 leading-snug">
             {t('wellness.matrixLeaksSub', { count: highLeakTasks.length, burn: totalWeeklyBurn })}
           </div>
         </button>
@@ -333,16 +339,16 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
           type="button"
           onClick={() => onOpenTile('fulfillment')}
           aria-label={t('wellness.openTileAria', { title: t('wellness.matrixFulfillment') })}
-          className="text-left rounded-3xl bg-indigosoft-bg border border-indigosoft-border p-3.5 space-y-1 transition-all hover:shadow-sm active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="text-left rounded-3xl bg-indigosoft-bg dark:bg-indigo-950/45 border border-indigosoft-border dark:border-indigo-800/60 p-3.5 space-y-1 transition-all hover:shadow-sm active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:focus-visible:ring-teal-500"
         >
-          <div className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase tracking-wide text-indigosoft-text">
+          <div className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase tracking-wide text-indigosoft-text dark:text-indigo-300">
             <span className="truncate">{t('wellness.matrixFulfillment')}</span>
             <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-70" aria-hidden="true" />
           </div>
-          <div className="text-2xl font-extrabold text-indigosoft-text tabular-nums">
+          <div className="text-2xl font-extrabold text-indigosoft-text dark:text-indigo-200 tabular-nums">
             {fulfillmentPts}
           </div>
-          <div className="text-[11px] text-indigosoft-text/85 leading-snug">
+          <div className="text-[11px] text-indigosoft-text/85 dark:text-indigo-300/80 leading-snug">
             {t('wellness.matrixFulfillmentSub', { pts: fulfillmentPts })}
           </div>
         </button>
@@ -357,39 +363,41 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
               onClick={() => onOpenWaitingTab('FOLLOW_UP')}
               className={`w-full min-h-[48px] rounded-2xl border px-3.5 py-2.5 flex items-center justify-between gap-2 text-left transition-colors ${
                 dueFollowUps.length > 0
-                  ? 'bg-amberwarm-bg/55 border-amberwarm-border hover:bg-amberwarm-bg/80'
-                  : 'bg-sage-bg/55 border-sage-border hover:bg-sage-bg/80'
+                  ? 'bg-amberwarm-bg/55 border-amberwarm-border hover:bg-amberwarm-bg/80 dark:bg-amber-950/40 dark:border-amber-800/60 dark:hover:bg-amber-950/60'
+                  : 'bg-sage-bg/55 border-sage-border hover:bg-sage-bg/80 dark:bg-emerald-950/40 dark:border-emerald-800/60 dark:hover:bg-emerald-950/60'
               }`}
             >
               <div className="flex items-center gap-2 min-w-0 flex-1">
                 <Hourglass
                   className={`w-4 h-4 shrink-0 ${
-                    dueFollowUps.length > 0 ? 'text-amberwarm-text' : 'text-sage-text'
+                    dueFollowUps.length > 0
+                      ? 'text-amberwarm-text dark:text-amber-300'
+                      : 'text-sage-text dark:text-emerald-300'
                   }`}
                   aria-hidden="true"
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-xs font-extrabold text-ink truncate">
+                    <span className="text-xs font-extrabold text-ink dark:text-slate-100 truncate">
                       {t('wellness.followUpStripTitle')}
                     </span>
                     {repliedFollowUps.length > 0 && (
-                      <span className="px-1.5 py-0.5 rounded-full bg-sage-bg border border-sage-border text-sage-text text-[10px] font-bold tabular-nums whitespace-nowrap">
+                      <span className="px-1.5 py-0.5 rounded-full bg-sage-bg dark:bg-emerald-950/60 border border-sage-border dark:border-emerald-800/60 text-sage-text dark:text-emerald-300 text-[10px] font-bold tabular-nums whitespace-nowrap">
                         {t('waiting.repliedShortBadge', { count: repliedFollowUps.length })}
                       </span>
                     )}
                     {dueFollowUps.length > 0 && (
-                      <span className="px-1.5 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-[10px] font-bold tabular-nums whitespace-nowrap">
+                      <span className="px-1.5 py-0.5 rounded-full bg-amberwarm-bg dark:bg-amber-950/60 border border-amberwarm-border dark:border-amber-800/60 text-amberwarm-text dark:text-amber-300 text-[10px] font-bold tabular-nums whitespace-nowrap">
                         {t('waiting.dueBadge', { count: dueFollowUps.length })}
                       </span>
                     )}
                   </div>
-                  <p className="text-[11px] text-ink-muted leading-snug truncate">
+                  <p className="text-[11px] text-ink-muted dark:text-slate-400 leading-snug truncate">
                     {t('wellness.followUpStripSub', { count: actionableFollowUpCount })}
                   </p>
                 </div>
               </div>
-              <ChevronRight className="w-4 h-4 text-ink-soft shrink-0" aria-hidden="true" />
+              <ChevronRight className="w-4 h-4 text-ink-soft dark:text-slate-500 shrink-0" aria-hidden="true" />
             </button>
           )}
 
@@ -399,28 +407,30 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
               onClick={() => onOpenWaitingTab('WAITING_DATE')}
               className={`w-full min-h-[44px] rounded-2xl border px-3.5 py-2 flex items-center justify-between gap-2 text-left transition-colors ${
                 waitingDateReady.length > 0
-                  ? 'bg-amberwarm-bg/40 border-amberwarm-border/80 hover:bg-amberwarm-bg/60'
-                  : 'bg-tealsoft-bg/50 border-tealsoft-border hover:bg-tealsoft-bg/80'
+                  ? 'bg-amberwarm-bg/40 border-amberwarm-border/80 hover:bg-amberwarm-bg/60 dark:bg-amber-950/35 dark:border-amber-800/60 dark:hover:bg-amber-950/55'
+                  : 'bg-tealsoft-bg/50 border-tealsoft-border hover:bg-tealsoft-bg/80 dark:bg-teal-950/40 dark:border-teal-800/60 dark:hover:bg-teal-950/60'
               }`}
             >
               <div className="flex items-center gap-2 min-w-0 flex-1">
                 <CalendarClock
                   className={`w-4 h-4 shrink-0 ${
-                    waitingDateReady.length > 0 ? 'text-amberwarm-text' : 'text-tealsoft-text'
+                    waitingDateReady.length > 0
+                      ? 'text-amberwarm-text dark:text-amber-300'
+                      : 'text-tealsoft-text dark:text-teal-300'
                   }`}
                   aria-hidden="true"
                 />
                 <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                  <span className="text-xs font-bold text-ink truncate">
+                  <span className="text-xs font-bold text-ink dark:text-slate-100 truncate">
                     {t('wellness.waitingDatePillTitle', { count: allWaitingByDate.length })}
                   </span>
                   {waitingDateReady.length > 0 ? (
-                    <span className="px-1.5 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-[10px] font-extrabold tabular-nums whitespace-nowrap">
+                    <span className="px-1.5 py-0.5 rounded-full bg-amberwarm-bg dark:bg-amber-950/60 border border-amberwarm-border dark:border-amber-800/60 text-amberwarm-text dark:text-amber-300 text-[10px] font-extrabold tabular-nums whitespace-nowrap">
                       {t('waiting.readyShortBadge', { count: waitingDateReady.length })}
                     </span>
                   ) : (
                     nextUpcomingEntry?.dateTiming?.waitUntilDate && (
-                      <span className="px-1.5 py-0.5 rounded-full bg-surface border border-tealsoft-border text-tealsoft-text text-[10px] font-bold tabular-nums whitespace-nowrap">
+                      <span className="px-1.5 py-0.5 rounded-full bg-surface dark:bg-slate-900 border border-tealsoft-border dark:border-teal-800/60 text-tealsoft-text dark:text-teal-300 text-[10px] font-bold tabular-nums whitespace-nowrap">
                         {nextUpcomingEntry.dateTiming.daysUntilDate !== null
                           ? t('wellness.waitingDateNextChip', {
                               date: formatWaitingShortDate(
@@ -440,20 +450,20 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
                   )}
                 </div>
               </div>
-              <ChevronRight className="w-4 h-4 text-ink-soft shrink-0" aria-hidden="true" />
+              <ChevronRight className="w-4 h-4 text-ink-soft dark:text-slate-500 shrink-0" aria-hidden="true" />
             </button>
           )}
         </section>
       )}
 
       {/* Active Energy Drain Card */}
-      <section className="rounded-3xl bg-surface border border-amberwarm-border shadow-sm p-4 space-y-3">
+      <section className="rounded-3xl bg-surface dark:bg-slate-900 border border-amberwarm-border dark:border-amber-800/60 shadow-sm p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-xs font-extrabold text-amberwarm-text">
+          <div className="flex items-center gap-1.5 text-xs font-extrabold text-amberwarm-text dark:text-amber-300">
             <Flame className="w-4 h-4 shrink-0" />
             <span>{t('wellness.drainTitle')}</span>
           </div>
-          <span className="px-2 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-[10px] font-bold text-amberwarm-text">
+          <span className="px-2 py-0.5 rounded-full bg-amberwarm-bg dark:bg-amber-950/60 border border-amberwarm-border dark:border-amber-800/60 text-[10px] font-bold text-amberwarm-text dark:text-amber-300">
             {t('wellness.drainBadge')}
           </span>
         </div>
@@ -463,13 +473,13 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
             {topDrains.map((drain) => (
               <div
                 key={drain.id}
-                className="rounded-2xl bg-canvas border border-hairline p-3 flex items-center justify-between gap-2.5"
+                className="rounded-2xl bg-canvas dark:bg-slate-800/65 border border-hairline dark:border-slate-700 p-3 flex items-center justify-between gap-2.5"
               >
                 <div className="min-w-0 flex-1 space-y-0.5">
-                  <div className="text-xs font-extrabold text-ink leading-snug">
+                  <div className="text-xs font-extrabold text-ink dark:text-slate-100 leading-snug">
                     {getTaskTitle(drain, lang)}
                   </div>
-                  <div className="text-[11px] font-semibold text-ink-muted tabular-nums">
+                  <div className="text-[11px] font-semibold text-ink-muted dark:text-slate-400 tabular-nums">
                     @{drain.energy} ·{' '}
                     {t('wellness.drainMeta', {
                       burn: drain.burn_rate_eur_wk,
@@ -481,7 +491,7 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onPlugDrain(drain)}
-                  className="shrink-0 min-h-[44px] px-3 rounded-xl bg-accent hover:bg-accent-hover text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap"
+                  className="shrink-0 min-h-[44px] px-3 rounded-xl bg-accent hover:bg-accent-hover dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap"
                 >
                   <Zap className="w-3.5 h-3.5" />
                   {t('wellness.plugMins', { mins: drain.time_mins })}
@@ -490,24 +500,26 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
             ))}
           </div>
         ) : (
-          <p className="text-xs text-ink-muted">{t('wellness.drainEmpty')}</p>
+          <p className="text-xs text-ink-muted dark:text-slate-400">{t('wellness.drainEmpty')}</p>
         )}
       </section>
 
       {/* Daily Fair Meter History Chart (points-only, Europe/Rome 00:00 solar day) */}
-      <section className="rounded-3xl bg-surface border border-hairline shadow-sm p-4 space-y-3">
+      <section className="rounded-3xl bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-800 shadow-sm p-4 space-y-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <h2 className="text-sm font-extrabold text-ink">{t('wellness.dailyMeterTitle')}</h2>
-            <p className="text-[11px] text-ink-muted leading-snug">
+            <h2 className="text-sm font-extrabold text-ink dark:text-slate-100">
+              {t('wellness.dailyMeterTitle')}
+            </h2>
+            <p className="text-[11px] text-ink-muted dark:text-slate-400 leading-snug">
               {t('wellness.dailyMeterSubtitle')}
             </p>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
-            <span className="px-2 py-0.5 rounded-full bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text text-[10px] font-extrabold tabular-nums">
+            <span className="px-2 py-0.5 rounded-full bg-tealsoft-bg dark:bg-teal-950/60 border border-tealsoft-border dark:border-teal-800/60 text-tealsoft-text dark:text-teal-300 text-[10px] font-extrabold tabular-nums">
               {t('wellness.dailyMeterTodayBadge', { pts: liveFairMeter.points })}
             </span>
-            <TrendingUp className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
+            <TrendingUp className="w-4 h-4 text-accent dark:text-teal-400 shrink-0" aria-hidden="true" />
           </div>
         </div>
 
@@ -532,7 +544,7 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
                     y1={y}
                     x2={svgWidth - CHART_RIGHT_PAD}
                     y2={y}
-                    stroke="#E8E5DF"
+                    stroke={isDark ? '#1E293B' : '#E8E5DF'}
                     strokeWidth="1"
                     strokeDasharray={tick === 0 ? undefined : '3 3'}
                   />
@@ -540,7 +552,7 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
                     x={CHART_Y_AXIS_W - 4}
                     y={y + 3}
                     textAnchor="end"
-                    className="fill-ink-soft text-[8.5px] font-semibold tabular-nums"
+                    className="fill-ink-soft dark:fill-slate-400 text-[8.5px] font-semibold tabular-nums"
                   >
                     {tick}
                   </text>
@@ -552,12 +564,12 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
             {scoredLinePoints.length >= 2 && (
               <polyline
                 fill="none"
-                stroke="#1D6B62"
+                stroke={isDark ? '#2DD4BF' : '#1D6B62'}
                 strokeWidth="2"
                 strokeDasharray="4 4"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                opacity="0.7"
+                opacity={isDark ? '0.65' : '0.7'}
                 points={scoredLinePoints.join(' ')}
               />
             )}
@@ -573,10 +585,10 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
               const barH = computeDailyFairMeterBarHeight(pt.points, chartScale.maxPoints, CHART_PLOT_H);
               const barY = CHART_BOTTOM - barH;
               const fill = pt.isToday
-                ? '#1D6B62'
+                ? isDark ? '#14B8A6' : '#1D6B62'
                 : pt.source === 'snapshot'
-                  ? '#8EC8C5'
-                  : '#BCE0E0';
+                  ? isDark ? '#2D6A6A' : '#8EC8C5'
+                  : isDark ? '#1E4E50' : '#BCE0E0';
               const compactLabel = series.length >= 8 && !isScrollableChart;
 
               return (
@@ -603,8 +615,8 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
                       width={slotW * 0.88}
                       height={CHART_HEIGHT - (CHART_TOP - 18)}
                       rx={8}
-                      fill="#E6F4F4"
-                      opacity={0.75}
+                      fill={isDark ? '#134E4A' : '#E6F4F4'}
+                      opacity={isDark ? 0.45 : 0.75}
                     />
                   )}
 
@@ -614,15 +626,15 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
                         cx={cx}
                         cy={CHART_BOTTOM - 5}
                         r={4.5}
-                        fill="#FFFFFF"
-                        stroke="#C5CEC8"
+                        fill={isDark ? '#0F172A' : '#FFFFFF'}
+                        stroke={isDark ? '#475569' : '#C5CEC8'}
                         strokeWidth="1.5"
                       />
                       <text
                         x={cx}
                         y={CHART_BOTTOM - 14}
                         textAnchor="middle"
-                        className="fill-ink-soft text-[8.5px] font-semibold"
+                        className="fill-ink-soft dark:fill-slate-400 text-[8.5px] font-semibold"
                       >
                         —
                       </text>
@@ -643,8 +655,8 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
                         textAnchor="middle"
                         className={
                           pt.isToday
-                            ? `${compactLabel ? 'text-[7.5px]' : 'text-[8.5px]'} fill-accent font-extrabold tabular-nums`
-                            : `${compactLabel ? 'text-[7px]' : 'text-[8px]'} fill-ink font-bold tabular-nums`
+                            ? `${compactLabel ? 'text-[7.5px]' : 'text-[8.5px]'} fill-accent dark:fill-teal-300 font-extrabold tabular-nums`
+                            : `${compactLabel ? 'text-[7px]' : 'text-[8px]'} fill-ink dark:fill-slate-200 font-bold tabular-nums`
                         }
                       >
                         {pointsLabel}
@@ -658,8 +670,8 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
                     textAnchor="middle"
                     className={
                       pt.isToday
-                        ? `${compactLabel ? 'text-[7.5px]' : 'text-[9px]'} fill-accent font-extrabold`
-                        : `${compactLabel ? 'text-[7.5px]' : 'text-[8.5px]'} fill-ink-muted font-semibold`
+                        ? `${compactLabel ? 'text-[7.5px]' : 'text-[9px]'} fill-accent dark:fill-teal-300 font-extrabold`
+                        : `${compactLabel ? 'text-[7.5px]' : 'text-[8.5px]'} fill-ink-muted dark:fill-slate-400 font-semibold`
                     }
                   >
                     {dateLabel}
@@ -671,21 +683,21 @@ export const WellnessView: React.FC<WellnessViewProps> = ({
         </div>
 
         {selectedPoint ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-canvas border border-hairline text-[11px]">
-            <div className="font-bold text-ink tabular-nums">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-canvas dark:bg-slate-800/70 border border-hairline dark:border-slate-700 text-[11px]">
+            <div className="font-bold text-ink dark:text-slate-100 tabular-nums">
               {formatDailyMeterDateLabel(selectedPoint.dateKey, lang, selectedPoint.isToday, todayLabel)}
               {' · '}
               {selectedPoint.points !== null
                 ? t('wellness.fairMeterPoints', { pts: selectedPoint.points })
                 : t('wellness.dailyMeterSourceRest')}
             </div>
-            <span className="px-2 py-0.5 rounded-full bg-surface border border-hairline text-[10px] font-semibold text-ink-muted">
+            <span className="px-2 py-0.5 rounded-full bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-700 text-[10px] font-semibold text-ink-muted dark:text-slate-300">
               {formatSourceLabel(selectedPoint.source)}
             </span>
           </div>
         ) : (
           (onlyTodayEmpty || hasRestDays) && (
-            <p className="text-[11px] text-ink-soft leading-snug">
+            <p className="text-[11px] text-ink-soft dark:text-slate-400 leading-snug">
               {onlyTodayEmpty ? t('wellness.dailyMeterEmpty') : t('wellness.dailyMeterRestLegend')}
             </p>
           )

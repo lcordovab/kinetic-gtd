@@ -142,29 +142,29 @@ function getQualBadgeStyle(tag: string): { labelKey?: string; className: string 
   if (s.includes('energy')) {
     return {
       labelKey: 'tags.energyRefunded',
-      className: 'bg-sage-bg border-sage-border text-sage-text',
+      className: 'bg-sage-bg dark:bg-emerald-950/45 border-sage-border dark:border-emerald-800/60 text-sage-text dark:text-emerald-300',
     };
   }
   if (s.includes('leverage') || s.includes('strategic')) {
     return {
       labelKey: 'tags.strategicLeverage',
-      className: 'bg-indigosoft-bg border-indigosoft-border text-indigosoft-text',
+      className: 'bg-indigosoft-bg dark:bg-indigo-950/45 border-indigosoft-border dark:border-indigo-800/60 text-indigosoft-text dark:text-indigo-300',
     };
   }
   if (s.includes('fulfill')) {
     return {
       labelKey: 'tags.fulfillmentLived',
-      className: 'bg-amberwarm-bg border-amberwarm-border text-amberwarm-text',
+      className: 'bg-amberwarm-bg dark:bg-amber-950/45 border-amberwarm-border dark:border-amber-800/60 text-amberwarm-text dark:text-amber-300',
     };
   }
   if (s.includes('peace')) {
     return {
       labelKey: 'tags.peaceProtected',
-      className: 'bg-tealsoft-bg border-tealsoft-border text-tealsoft-text',
+      className: 'bg-tealsoft-bg dark:bg-teal-950/45 border-tealsoft-border dark:border-teal-800/60 text-tealsoft-text dark:text-teal-300',
     };
   }
   return {
-    className: 'bg-surface border-hairline text-ink-muted',
+    className: 'bg-surface dark:bg-slate-900 border-hairline dark:border-slate-700 text-ink-muted dark:text-slate-300',
   };
 }
 
@@ -319,8 +319,8 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
     tile === 'prioritizing'
       ? {
           icon: <Layers className="w-4 h-4" />,
-          iconBox: 'bg-sage-bg border-sage-border text-sage-text',
-          pill: 'bg-sage-bg border-sage-border text-sage-text',
+          iconBox: 'bg-sage-bg dark:bg-emerald-950/45 border-sage-border dark:border-emerald-800/60 text-sage-text dark:text-emerald-300',
+          pill: 'bg-sage-bg dark:bg-emerald-950/45 border-sage-border dark:border-emerald-800/60 text-sage-text dark:text-emerald-300',
           title: t('wellness.matrixPrioritizing'),
           metric: `${activeProjects.length}/${projectCap}`,
           subtitle: t('wellnessBreakdown.prioritizingSub', {
@@ -332,8 +332,8 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
       : tile === 'simplified'
         ? {
             icon: <Minimize2 className="w-4 h-4" />,
-            iconBox: 'bg-tealsoft-bg border-tealsoft-border text-tealsoft-text',
-            pill: 'bg-tealsoft-bg border-tealsoft-border text-tealsoft-text',
+            iconBox: 'bg-tealsoft-bg dark:bg-teal-950/45 border-tealsoft-border dark:border-teal-800/60 text-tealsoft-text dark:text-teal-300',
+            pill: 'bg-tealsoft-bg dark:bg-teal-950/45 border-tealsoft-border dark:border-teal-800/60 text-tealsoft-text dark:text-teal-300',
             title: t('wellness.matrixSimplified'),
             metric: String(simplifiedSnapshotCount),
             subtitle:
@@ -355,8 +355,8 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
         : tile === 'leaks'
           ? {
               icon: <Flame className="w-4 h-4" />,
-              iconBox: 'bg-amberwarm-bg border-amberwarm-border text-amberwarm-text',
-              pill: 'bg-amberwarm-bg border-amberwarm-border text-amberwarm-text',
+              iconBox: 'bg-amberwarm-bg dark:bg-amber-950/45 border-amberwarm-border dark:border-amber-800/60 text-amberwarm-text dark:text-amber-300',
+              pill: 'bg-amberwarm-bg dark:bg-amber-950/45 border-amberwarm-border dark:border-amber-800/60 text-amberwarm-text dark:text-amber-300',
               title: t('wellness.matrixLeaks'),
               metric: String(highLeakTasks.length),
               subtitle: t('wellnessBreakdown.leaksSub', {
@@ -367,8 +367,8 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
             }
           : {
               icon: <Sparkles className="w-4 h-4" />,
-              iconBox: 'bg-indigosoft-bg border-indigosoft-border text-indigosoft-text',
-              pill: 'bg-indigosoft-bg border-indigosoft-border text-indigosoft-text',
+              iconBox: 'bg-indigosoft-bg dark:bg-indigo-950/45 border-indigosoft-border dark:border-indigo-800/60 text-indigosoft-text dark:text-indigo-300',
+              pill: 'bg-indigosoft-bg dark:bg-indigo-950/45 border-indigosoft-border dark:border-indigo-800/60 text-indigosoft-text dark:text-indigo-300',
               title: t('wellness.matrixFulfillment'),
               metric: t('wellness.fairMeterPoints', { pts: fulfillmentWindowPts }),
               subtitle:
@@ -400,28 +400,28 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
     return (
       <article
         key={item.key}
-        className="rounded-2xl bg-canvas border border-hairline p-3.5 space-y-2"
+        className="rounded-2xl bg-canvas dark:bg-slate-800/60 border border-hairline dark:border-slate-800 p-3.5 space-y-2"
       >
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1 space-y-1">
-            <h3 className="text-sm font-extrabold text-ink leading-snug break-words">{title}</h3>
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted tabular-nums">
+            <h3 className="text-sm font-extrabold text-ink dark:text-slate-100 leading-snug break-words">{title}</h3>
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted dark:text-slate-400 tabular-nums">
               <span className="inline-flex items-center gap-1 font-medium">
-                <Clock className="w-3 h-3 text-ink-soft shrink-0" aria-hidden="true" />
+                <Clock className="w-3 h-3 text-ink-soft dark:text-slate-500 shrink-0" aria-hidden="true" />
                 <span>{formatTimeFromMs(item.completedAtMs, item.hasExplicitTime, lang, nowMs, t)}</span>
               </span>
               {item.context && (
-                <span className="px-2 py-0.5 rounded-full bg-surface border border-hairline font-semibold">
+                <span className="px-2 py-0.5 rounded-full bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-700 font-semibold">
                   {item.context}
                 </span>
               )}
               {item.projectCode && (
-                <span className="px-2 py-0.5 rounded-full bg-surface border border-hairline font-semibold">
+                <span className="px-2 py-0.5 rounded-full bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-700 font-semibold">
                   {item.projectCode}
                 </span>
               )}
               {item.weekLabel && (
-                <span className="px-2 py-0.5 rounded-full bg-surface border border-hairline font-semibold">
+                <span className="px-2 py-0.5 rounded-full bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-700 font-semibold">
                   {item.weekLabel}
                 </span>
               )}
@@ -430,7 +430,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
           {item.impactPoints && item.impactPoints > 0 && (
             <span
               className={`shrink-0 px-2.5 py-0.5 rounded-full border text-[11px] font-bold tabular-nums ${
-                tagStyle?.className ?? 'bg-tealsoft-bg border-tealsoft-border text-tealsoft-text'
+                tagStyle?.className ?? 'bg-tealsoft-bg dark:bg-teal-950/45 border-tealsoft-border dark:border-teal-800/60 text-tealsoft-text dark:text-teal-300'
               }`}
             >
               {t('completed.pointsDelta', { pts: item.impactPoints })}
@@ -443,7 +443,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
               <div>
                 <span
                   className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[10px] font-bold ${
-                    tagStyle?.className ?? 'bg-surface border-hairline text-ink-muted'
+                    tagStyle?.className ?? 'bg-surface dark:bg-slate-900 border-hairline dark:border-slate-700 text-ink-muted dark:text-slate-300'
                   }`}
                 >
                   {tagLabel}
@@ -451,7 +451,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
               </div>
             )}
             {item.notes && (
-              <p className="text-xs text-ink-muted leading-snug break-words">{item.notes}</p>
+              <p className="text-xs text-ink-muted dark:text-slate-400 leading-snug break-words">{item.notes}</p>
             )}
           </div>
         )}
@@ -467,18 +467,18 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
     return (
       <article
         key={`${entry.date}-${entry.task_id}-${idx}`}
-        className="rounded-2xl bg-canvas border border-hairline p-3.5 space-y-2"
+        className="rounded-2xl bg-canvas dark:bg-slate-800/60 border border-hairline dark:border-slate-800 p-3.5 space-y-2"
       >
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1 space-y-1">
-            <h3 className="text-sm font-extrabold text-ink leading-snug break-words">{title}</h3>
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted tabular-nums">
+            <h3 className="text-sm font-extrabold text-ink dark:text-slate-100 leading-snug break-words">{title}</h3>
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted dark:text-slate-400 tabular-nums">
               <span className="inline-flex items-center gap-1 font-medium">
-                <Clock className="w-3 h-3 text-ink-soft shrink-0" aria-hidden="true" />
+                <Clock className="w-3 h-3 text-ink-soft dark:text-slate-500 shrink-0" aria-hidden="true" />
                 <span>{formatLogDate(entry.date, lang, nowMs, t)}</span>
               </span>
               {entry.week_label && (
-                <span className="px-2 py-0.5 rounded-full bg-surface border border-hairline font-semibold">
+                <span className="px-2 py-0.5 rounded-full bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-700 font-semibold">
                   {entry.week_label}
                 </span>
               )}
@@ -487,7 +487,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
           {entry.impact_points > 0 && (
             <span
               className={`shrink-0 px-2.5 py-0.5 rounded-full border text-[11px] font-bold tabular-nums ${
-                tagStyle?.className ?? 'bg-tealsoft-bg border-tealsoft-border text-tealsoft-text'
+                tagStyle?.className ?? 'bg-tealsoft-bg dark:bg-teal-950/45 border-tealsoft-border dark:border-teal-800/60 text-tealsoft-text dark:text-teal-300'
               }`}
             >
               {t('completed.pointsDelta', { pts: entry.impact_points })}
@@ -498,7 +498,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
           <div>
             <span
               className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[10px] font-bold ${
-                tagStyle?.className ?? 'bg-surface border-hairline text-ink-muted'
+                tagStyle?.className ?? 'bg-surface dark:bg-slate-900 border-hairline dark:border-slate-700 text-ink-muted dark:text-slate-300'
               }`}
             >
               {tagLabel}
@@ -517,11 +517,11 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 bg-ink/40 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
+      className="fixed inset-0 z-50 bg-ink/40 dark:bg-black/65 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
     >
-      <div className="w-full max-w-lg bg-surface border border-hairline rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col max-h-[88vh] overflow-hidden">
+      <div className="w-full max-w-lg bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-800 rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col max-h-[88vh] overflow-hidden">
         {/* Drawer Header */}
-        <div className="px-4 pt-4 pb-3 border-b border-hairline flex items-start justify-between gap-2 shrink-0">
+        <div className="px-4 pt-4 pb-3 border-b border-hairline dark:border-slate-800 flex items-start justify-between gap-2 shrink-0">
           <div className="min-w-0 flex-1">
             <div className="flex items-start gap-2">
               <div
@@ -531,14 +531,14 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <h2 className="text-base font-extrabold text-ink leading-tight">{theme.title}</h2>
+                  <h2 className="text-base font-extrabold text-ink dark:text-slate-100 leading-tight">{theme.title}</h2>
                   <span
                     className={`px-2 py-0.5 rounded-full border text-[11px] font-bold tabular-nums shrink-0 ${theme.pill}`}
                   >
                     {theme.metric}
                   </span>
                 </div>
-                <p className="text-[11px] text-ink-muted leading-snug mt-0.5 break-words">
+                <p className="text-[11px] text-ink-muted dark:text-slate-400 leading-snug mt-0.5 break-words">
                   {theme.subtitle}
                 </p>
               </div>
@@ -549,7 +549,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
             type="button"
             onClick={onClose}
             aria-label={t('common.close')}
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-ink-muted hover:text-ink hover:bg-canvas transition-colors shrink-0"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-ink-muted dark:text-slate-400 hover:text-ink dark:hover:text-slate-100 hover:bg-canvas dark:hover:bg-slate-800 transition-colors shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -562,20 +562,20 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
             <>
               <section className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-extrabold uppercase tracking-wide text-ink-muted">
+                  <span className="text-xs font-extrabold uppercase tracking-wide text-ink-muted dark:text-slate-400">
                     {t('gatekeeper.activeSection')}
                   </span>
-                  <span className="px-2 py-0.5 rounded-full bg-sage-bg border border-sage-border text-sage-text text-[10px] font-bold tabular-nums">
+                  <span className="px-2 py-0.5 rounded-full bg-sage-bg dark:bg-emerald-950/45 border border-sage-border dark:border-emerald-800/60 text-sage-text dark:text-emerald-300 text-[10px] font-bold tabular-nums">
                     {activeProjects.length}/{projectCap}
                   </span>
                 </div>
 
                 {activeProjects.length === 0 ? (
-                  <div className="rounded-3xl bg-canvas border border-hairline p-5 text-center space-y-2.5">
-                    <div className="text-sm font-extrabold text-ink">
+                  <div className="rounded-3xl bg-canvas dark:bg-slate-800/60 border border-hairline dark:border-slate-800 p-5 text-center space-y-2.5">
+                    <div className="text-sm font-extrabold text-ink dark:text-slate-100">
                       {t('wellnessBreakdown.prioritizingEmptyTitle')}
                     </div>
-                    <p className="text-xs text-ink-muted leading-relaxed">
+                    <p className="text-xs text-ink-muted dark:text-slate-400 leading-relaxed">
                       {t('wellnessBreakdown.prioritizingEmptyBody')}
                     </p>
                     <button
@@ -584,7 +584,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                         onClose();
                         onOpenGatekeeper();
                       }}
-                      className="min-h-[44px] px-4 rounded-xl bg-accent text-white text-xs font-bold inline-flex items-center gap-1.5"
+                      className="min-h-[44px] px-4 rounded-xl bg-accent dark:bg-teal-600 text-white text-xs font-bold inline-flex items-center gap-1.5"
                     >
                       <span>{t('wellnessBreakdown.openGatekeeperBtn')}</span>
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -598,28 +598,28 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                       return (
                         <article
                           key={proj.code}
-                          className="rounded-2xl bg-canvas border border-sage-border/70 p-3.5 space-y-2.5"
+                          className="rounded-2xl bg-canvas dark:bg-slate-800/60 border border-sage-border/70 dark:border-emerald-800/60 p-3.5 space-y-2.5"
                         >
                           <div className="space-y-0.5">
-                            <div className="text-[10px] font-bold uppercase tracking-wide text-sage-text">
+                            <div className="text-[10px] font-bold uppercase tracking-wide text-sage-text dark:text-emerald-300">
                               {proj.domain} · {proj.code}
                             </div>
-                            <h3 className="text-sm font-extrabold text-ink leading-snug">
+                            <h3 className="text-sm font-extrabold text-ink dark:text-slate-100 leading-snug">
                               {getProjectTitle(proj, lang)}
                             </h3>
                             {(() => {
                               const outcome = getProjectOutcome(proj, lang);
                               return outcome ? (
-                                <p className="text-xs text-ink-muted leading-snug">{outcome}</p>
+                                <p className="text-xs text-ink-muted dark:text-slate-400 leading-snug">{outcome}</p>
                               ) : null;
                             })()}
                           </div>
 
-                          <div className="rounded-xl bg-surface border border-hairline px-2.5 py-2 text-xs">
-                            <div className="text-[10px] font-bold uppercase text-ink-soft">
+                          <div className="rounded-xl bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-700 px-2.5 py-2 text-xs">
+                            <div className="text-[10px] font-bold uppercase text-ink-soft dark:text-slate-400">
                               {t('gatekeeper.nextStepLabel')}
                             </div>
-                            <div className="font-semibold text-ink mt-0.5 leading-snug">
+                            <div className="font-semibold text-ink dark:text-slate-100 mt-0.5 leading-snug">
                               {linkedTask
                                 ? getTaskTitle(linkedTask, lang)
                                 : getProjectNextAction(proj, lang) || t('gatekeeper.noNextStep')}
@@ -627,15 +627,15 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                           </div>
 
                           {confirmSimplifyCode === proj.code ? (
-                            <div className="rounded-xl bg-tealsoft-bg border border-tealsoft-border p-2.5 space-y-2">
-                              <p className="text-[11px] font-bold text-tealsoft-text leading-snug">
+                            <div className="rounded-xl bg-tealsoft-bg dark:bg-teal-950/45 border border-tealsoft-border dark:border-teal-800/60 p-2.5 space-y-2">
+                              <p className="text-[11px] font-bold text-tealsoft-text dark:text-teal-300 leading-snug">
                                 {t('gatekeeper.simplifyConfirmPrompt')}
                               </p>
                               <div className="grid grid-cols-2 gap-2">
                                 <button
                                   type="button"
                                   onClick={() => setConfirmSimplifyCode(null)}
-                                  className="min-h-[40px] rounded-xl bg-surface border border-hairline text-xs font-semibold text-ink-muted"
+                                  className="min-h-[40px] rounded-xl bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-700 text-xs font-semibold text-ink-muted dark:text-slate-300"
                                 >
                                   {t('common.cancel')}
                                 </button>
@@ -649,7 +649,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                                     setConfirmSimplifyCode(null);
                                     onToast(t('gatekeeper.simplifyDone'));
                                   }}
-                                  className="min-h-[40px] rounded-xl bg-accent text-white text-xs font-bold flex items-center justify-center gap-1"
+                                  className="min-h-[40px] rounded-xl bg-accent dark:bg-teal-600 text-white text-xs font-bold flex items-center justify-center gap-1"
                                 >
                                   <Minimize2 className="w-3.5 h-3.5 shrink-0" />
                                   <span>{t('gatekeeper.simplifyConfirmBtn')}</span>
@@ -665,7 +665,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                                     onClose();
                                     onPlugDrain(linkedTask);
                                   }}
-                                  className="flex-1 min-h-[44px] px-3 rounded-xl bg-accent hover:bg-accent-hover text-white text-xs font-bold flex items-center justify-center gap-1 whitespace-nowrap"
+                                  className="flex-1 min-h-[44px] px-3 rounded-xl bg-accent dark:bg-teal-600 hover:bg-accent-hover dark:hover:bg-teal-500 text-white text-xs font-bold flex items-center justify-center gap-1 whitespace-nowrap"
                                 >
                                   <Zap className="w-3.5 h-3.5 shrink-0" />
                                   <span>{t('wellness.plugMins', { mins: linkedTask.time_mins })}</span>
@@ -674,7 +674,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                               <button
                                 type="button"
                                 onClick={() => setConfirmSimplifyCode(proj.code)}
-                                className="flex-1 min-h-[44px] px-3 rounded-xl bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap"
+                                className="flex-1 min-h-[44px] px-3 rounded-xl bg-tealsoft-bg dark:bg-teal-950/45 border border-tealsoft-border dark:border-teal-800/60 text-tealsoft-text dark:text-teal-300 text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap"
                               >
                                 <Minimize2 className="w-3.5 h-3.5 shrink-0" />
                                 <span>{t('gatekeeper.simplifyBtn')}</span>
@@ -690,10 +690,10 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
 
               <section className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-extrabold uppercase tracking-wide text-ink-muted">
+                  <span className="text-xs font-extrabold uppercase tracking-wide text-ink-muted dark:text-slate-400">
                     {t('wellnessBreakdown.windowActivityTitle', { window: windowLabel })}
                   </span>
-                  <span className="px-2 py-0.5 rounded-full bg-sage-bg border border-sage-border text-sage-text text-[10px] font-bold tabular-nums">
+                  <span className="px-2 py-0.5 rounded-full bg-sage-bg dark:bg-emerald-950/45 border border-sage-border dark:border-emerald-800/60 text-sage-text dark:text-emerald-300 text-[10px] font-bold tabular-nums">
                     {selectedCompletedItems.length}
                   </span>
                 </div>
@@ -702,7 +702,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                     {selectedCompletedItems.map(renderCompletedCard)}
                   </div>
                 ) : (
-                  <p className="text-xs text-ink-muted bg-canvas border border-hairline rounded-2xl px-3.5 py-3">
+                  <p className="text-xs text-ink-muted dark:text-slate-400 bg-canvas dark:bg-slate-800/60 border border-hairline dark:border-slate-800 rounded-2xl px-3.5 py-3">
                     {t('wellnessBreakdown.prioritizingWindowEmpty', { window: windowLabel })}
                   </p>
                 )}
@@ -715,10 +715,10 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
             <>
               <section className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-extrabold uppercase tracking-wide text-ink-muted">
+                  <span className="text-xs font-extrabold uppercase tracking-wide text-ink-muted dark:text-slate-400">
                     {t('wellnessBreakdown.openLeaksTitle')}
                   </span>
-                  <span className="px-2 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-[10px] font-bold tabular-nums">
+                  <span className="px-2 py-0.5 rounded-full bg-amberwarm-bg dark:bg-amber-950/45 border border-amberwarm-border dark:border-amber-800/60 text-amberwarm-text dark:text-amber-300 text-[10px] font-bold tabular-nums">
                     {t('wellnessBreakdown.leaksBurnPill', {
                       count: highLeakTasks.length,
                       burn: totalWeeklyBurn,
@@ -727,14 +727,14 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                 </div>
 
                 {highLeakTasks.length === 0 ? (
-                  <div className="rounded-3xl bg-canvas border border-hairline p-5 text-center space-y-2">
-                    <div className="w-11 h-11 rounded-2xl bg-sage-bg border border-sage-border text-sage-text mx-auto flex items-center justify-center">
+                  <div className="rounded-3xl bg-canvas dark:bg-slate-800/60 border border-hairline dark:border-slate-800 p-5 text-center space-y-2">
+                    <div className="w-11 h-11 rounded-2xl bg-sage-bg dark:bg-emerald-950/45 border border-sage-border dark:border-emerald-800/60 text-sage-text dark:text-emerald-300 mx-auto flex items-center justify-center">
                       <Sparkles className="w-5 h-5" />
                     </div>
-                    <div className="text-sm font-extrabold text-ink">
+                    <div className="text-sm font-extrabold text-ink dark:text-slate-100">
                       {t('wellnessBreakdown.leaksEmptyTitle')}
                     </div>
-                    <p className="text-xs text-ink-muted leading-relaxed">
+                    <p className="text-xs text-ink-muted dark:text-slate-400 leading-relaxed">
                       {t('wellness.drainEmpty')}
                     </p>
                   </div>
@@ -743,14 +743,14 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                     {highLeakTasks.map((task) => (
                       <article
                         key={task.id}
-                        className="rounded-2xl bg-canvas border border-amberwarm-border/70 p-3.5 space-y-2"
+                        className="rounded-2xl bg-canvas dark:bg-slate-800/60 border border-amberwarm-border/70 dark:border-amber-800/60 p-3.5 space-y-2"
                       >
                         <div className="flex items-start justify-between gap-2.5">
                           <div className="min-w-0 flex-1 space-y-1">
-                            <h3 className="text-sm font-extrabold text-ink leading-snug break-words">
+                            <h3 className="text-sm font-extrabold text-ink dark:text-slate-100 leading-snug break-words">
                               {getTaskTitle(task, lang)}
                             </h3>
-                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-ink-muted tabular-nums">
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-ink-muted dark:text-slate-400 tabular-nums">
                               <span>
                                 @{task.energy} ·{' '}
                                 {t('wellness.drainMeta', {
@@ -760,13 +760,13 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                                 })}
                               </span>
                               {task.context && (
-                                <span className="px-2 py-0.5 rounded-full bg-surface border border-hairline text-[10px]">
+                                <span className="px-2 py-0.5 rounded-full bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-700 text-[10px]">
                                   {task.context}
                                 </span>
                               )}
                               {task.project_code &&
                                 task.project_code.trim().toUpperCase() !== 'NONE' && (
-                                  <span className="px-2 py-0.5 rounded-full bg-surface border border-hairline text-[10px]">
+                                  <span className="px-2 py-0.5 rounded-full bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-700 text-[10px]">
                                     {task.project_code}
                                   </span>
                                 )}
@@ -778,7 +778,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                               onClose();
                               onPlugDrain(task);
                             }}
-                            className="shrink-0 min-h-[44px] px-3 rounded-xl bg-accent hover:bg-accent-hover text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap"
+                            className="shrink-0 min-h-[44px] px-3 rounded-xl bg-accent dark:bg-teal-600 hover:bg-accent-hover dark:hover:bg-teal-500 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap"
                           >
                             <Zap className="w-3.5 h-3.5 shrink-0" />
                             <span>{t('wellness.plugMins', { mins: task.time_mins })}</span>
@@ -787,7 +787,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                         {(() => {
                           const silentDecay = getTaskSilentDecay(task, lang);
                           return silentDecay ? (
-                            <p className="text-xs text-ink-muted leading-snug">{silentDecay}</p>
+                            <p className="text-xs text-ink-muted dark:text-slate-400 leading-snug">{silentDecay}</p>
                           ) : null;
                         })()}
                       </article>
@@ -805,7 +805,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                 return (
                   <section className="space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-extrabold uppercase tracking-wide text-ink-muted truncate">
+                      <span className="text-xs font-extrabold uppercase tracking-wide text-ink-muted dark:text-slate-400 truncate">
                         {t('wellnessBreakdown.followUpLoopsTitle')}
                       </span>
                       <button
@@ -814,7 +814,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                           onClose();
                           onOpenWaitingTab('FOLLOW_UP');
                         }}
-                        className="shrink-0 min-h-[36px] px-2.5 rounded-xl bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap"
+                        className="shrink-0 min-h-[36px] px-2.5 rounded-xl bg-amberwarm-bg dark:bg-amber-950/45 border border-amberwarm-border dark:border-amber-800/60 text-amberwarm-text dark:text-amber-300 text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap"
                       >
                         <span>{t('wellnessBreakdown.openFollowUpTabBtn', { count: actionableFollowUps.length })}</span>
                         <ArrowRight className="w-3 h-3 shrink-0" aria-hidden="true" />
@@ -828,30 +828,30 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                             key={`fu-leak-${entry.item.source}-${entry.item.id}`}
                             className={`rounded-2xl border p-3 flex items-start justify-between gap-2.5 ${
                               isReplied
-                                ? 'bg-sage-bg/40 border-sage-border'
-                                : 'bg-amberwarm-bg/35 border-amberwarm-border/80'
+                                ? 'bg-sage-bg/40 dark:bg-emerald-950/30 border-sage-border dark:border-emerald-800/60'
+                                : 'bg-amberwarm-bg/35 dark:bg-amber-950/30 border-amberwarm-border/80 dark:border-amber-800/60'
                             }`}
                           >
                             <div className="min-w-0 flex-1 space-y-1">
                               <div className="flex flex-wrap items-center gap-1.5">
                                 {isReplied ? (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sage-bg border border-sage-border text-sage-text text-[10px] font-bold">
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sage-bg dark:bg-emerald-950/45 border border-sage-border dark:border-emerald-800/60 text-sage-text dark:text-emerald-300 text-[10px] font-bold">
                                     <MailCheck className="w-3 h-3 shrink-0" aria-hidden="true" />
                                     <span>{t('search.statusReplied')}</span>
                                   </span>
                                 ) : (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-[10px] font-bold">
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amberwarm-bg dark:bg-amber-950/45 border border-amberwarm-border dark:border-amber-800/60 text-amberwarm-text dark:text-amber-300 text-[10px] font-bold">
                                     <AlertCircle className="w-3 h-3 shrink-0" aria-hidden="true" />
                                     <span>{t('waiting.dueNowBadge')}</span>
                                   </span>
                                 )}
                                 {entry.item.recipient && (
-                                  <span className="text-[11px] font-semibold text-ink-muted truncate max-w-full">
+                                  <span className="text-[11px] font-semibold text-ink-muted dark:text-slate-400 truncate max-w-full">
                                     {entry.item.recipient}
                                   </span>
                                 )}
                               </div>
-                              <h3 className="text-xs font-extrabold text-ink leading-snug break-words">
+                              <h3 className="text-xs font-extrabold text-ink dark:text-slate-100 leading-snug break-words">
                                 {getWaitingDisplaySubject(entry.item, lang)}
                               </h3>
                             </div>
@@ -861,7 +861,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                                 onClose();
                                 onOpenWaitingTab('FOLLOW_UP');
                               }}
-                              className="shrink-0 min-h-[44px] px-2.5 rounded-xl bg-surface border border-hairline hover:border-accent/40 text-accent text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap"
+                              className="shrink-0 min-h-[44px] px-2.5 rounded-xl bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-700 hover:border-accent/40 dark:hover:border-teal-500/50 text-accent dark:text-teal-400 text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap"
                             >
                               <span>{t('wellnessBreakdown.actBtn')}</span>
                               <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -876,10 +876,10 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
 
               <section className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-extrabold uppercase tracking-wide text-ink-muted">
+                  <span className="text-xs font-extrabold uppercase tracking-wide text-ink-muted dark:text-slate-400">
                     {t('wellnessBreakdown.leaksRefundedTitle', { window: windowLabel })}
                   </span>
-                  <span className="px-2 py-0.5 rounded-full bg-sage-bg border border-sage-border text-sage-text text-[10px] font-bold tabular-nums">
+                  <span className="px-2 py-0.5 rounded-full bg-sage-bg dark:bg-emerald-950/45 border border-sage-border dark:border-emerald-800/60 text-sage-text dark:text-emerald-300 text-[10px] font-bold tabular-nums">
                     {selectedCompletedItems.length}
                   </span>
                 </div>
@@ -888,7 +888,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                     {selectedCompletedItems.map(renderCompletedCard)}
                   </div>
                 ) : (
-                  <p className="text-xs text-ink-muted bg-canvas border border-hairline rounded-2xl px-3.5 py-3">
+                  <p className="text-xs text-ink-muted dark:text-slate-400 bg-canvas dark:bg-slate-800/60 border border-hairline dark:border-slate-800 rounded-2xl px-3.5 py-3">
                     {t('wellnessBreakdown.leaksWindowEmpty', { window: windowLabel })}
                   </p>
                 )}
@@ -905,11 +905,11 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                 activeAutopilotItems.length > 0 ||
                 waiting.waitingByDate.all.length > 0) && (
                 <div className="space-y-4">
-                  <div className="rounded-2xl bg-canvas border border-hairline px-3 py-2 flex items-start gap-2">
-                    <span className="shrink-0 mt-0.5 px-2 py-0.5 rounded-full bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text text-[10px] font-bold uppercase tracking-wide">
+                  <div className="rounded-2xl bg-canvas dark:bg-slate-800/60 border border-hairline dark:border-slate-800 px-3 py-2 flex items-start gap-2">
+                    <span className="shrink-0 mt-0.5 px-2 py-0.5 rounded-full bg-tealsoft-bg dark:bg-teal-950/45 border border-tealsoft-border dark:border-teal-800/60 text-tealsoft-text dark:text-teal-300 text-[10px] font-bold uppercase tracking-wide">
                       {t('wellnessBreakdown.currentSnapshotBadge')}
                     </span>
-                    <p className="text-[11px] text-ink-muted leading-snug">
+                    <p className="text-[11px] text-ink-muted dark:text-slate-400 leading-snug">
                       {t('wellnessBreakdown.snapshotHint', { window: windowLabel })}
                     </p>
                   </div>
@@ -918,14 +918,14 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                     <section className="space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="text-xs font-extrabold uppercase tracking-wide text-ink-muted truncate">
+                          <span className="text-xs font-extrabold uppercase tracking-wide text-ink-muted dark:text-slate-400 truncate">
                             {t('gatekeeper.simplifiedSection')}
                           </span>
-                          <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-canvas border border-hairline text-[9px] font-bold uppercase text-ink-soft">
+                          <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-canvas dark:bg-slate-800 border border-hairline dark:border-slate-700 text-[9px] font-bold uppercase text-ink-soft dark:text-slate-400">
                             {t('wellnessBreakdown.currentSnapshotBadge')}
                           </span>
                         </div>
-                        <span className="px-2 py-0.5 rounded-full bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text text-[10px] font-bold tabular-nums shrink-0">
+                        <span className="px-2 py-0.5 rounded-full bg-tealsoft-bg dark:bg-teal-950/45 border border-tealsoft-border dark:border-teal-800/60 text-tealsoft-text dark:text-teal-300 text-[10px] font-bold tabular-nums shrink-0">
                           {simplifiedProjects.length}
                         </span>
                       </div>
@@ -936,13 +936,13 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                           return (
                             <article
                               key={proj.code}
-                              className="rounded-2xl bg-tealsoft-bg/50 border border-tealsoft-border p-3.5 flex items-start justify-between gap-2.5"
+                              className="rounded-2xl bg-tealsoft-bg/50 dark:bg-teal-950/35 border border-tealsoft-border dark:border-teal-800/60 p-3.5 flex items-start justify-between gap-2.5"
                             >
                               <div className="min-w-0 flex-1 space-y-0.5">
-                                <div className="text-[10px] font-bold uppercase text-tealsoft-text">
+                                <div className="text-[10px] font-bold uppercase text-tealsoft-text dark:text-teal-300">
                                   {proj.domain} · {proj.code}
                                 </div>
-                                <h3 className="text-sm font-extrabold text-ink leading-snug">
+                                <h3 className="text-sm font-extrabold text-ink dark:text-slate-100 leading-snug">
                                   {getProjectTitle(proj, lang)}
                                 </h3>
                                 {(() => {
@@ -951,7 +951,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                                     proj.scratchpad_notes ||
                                     getProjectOutcome(proj, lang);
                                   return sub ? (
-                                    <p className="text-xs text-tealsoft-text/90 leading-snug">
+                                    <p className="text-xs text-tealsoft-text/90 dark:text-teal-200/80 leading-snug">
                                       {sub}
                                     </p>
                                   ) : null;
@@ -964,7 +964,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                                     onClose();
                                     onPlugDrain(linkedTask);
                                   }}
-                                  className="shrink-0 min-h-[44px] px-3 rounded-xl bg-accent hover:bg-accent-hover text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap"
+                                  className="shrink-0 min-h-[44px] px-3 rounded-xl bg-accent dark:bg-teal-600 hover:bg-accent-hover dark:hover:bg-teal-500 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap"
                                 >
                                   <Zap className="w-3.5 h-3.5 shrink-0" />
                                   <span>{t('wellness.plugMins', { mins: linkedTask.time_mins })}</span>
@@ -981,14 +981,14 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                     <section className="space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="text-xs font-extrabold uppercase tracking-wide text-ink-muted truncate">
+                          <span className="text-xs font-extrabold uppercase tracking-wide text-ink-muted dark:text-slate-400 truncate">
                             {t('gatekeeper.parkedSection')}
                           </span>
-                          <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-canvas border border-hairline text-[9px] font-bold uppercase text-ink-soft">
+                          <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-canvas dark:bg-slate-800 border border-hairline dark:border-slate-700 text-[9px] font-bold uppercase text-ink-soft dark:text-slate-400">
                             {t('wellnessBreakdown.currentSnapshotBadge')}
                           </span>
                         </div>
-                        <span className="px-2 py-0.5 rounded-full bg-surface border border-hairline text-ink-muted text-[10px] font-bold tabular-nums shrink-0">
+                        <span className="px-2 py-0.5 rounded-full bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-700 text-ink-muted dark:text-slate-300 text-[10px] font-bold tabular-nums shrink-0">
                           {parkedProjects.length}
                         </span>
                       </div>
@@ -999,17 +999,17 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                           return (
                             <article
                               key={proj.code}
-                              className="rounded-2xl bg-canvas border border-hairline p-3.5 flex items-start justify-between gap-2.5"
+                              className="rounded-2xl bg-canvas dark:bg-slate-800/60 border border-hairline dark:border-slate-800 p-3.5 flex items-start justify-between gap-2.5"
                             >
                               <div className="min-w-0 flex-1 space-y-0.5">
-                                <div className="text-[10px] font-bold uppercase text-ink-soft">
+                                <div className="text-[10px] font-bold uppercase text-ink-soft dark:text-slate-400">
                                   {proj.domain} · {proj.code}
                                 </div>
-                                <h3 className="text-sm font-extrabold text-ink leading-snug">
+                                <h3 className="text-sm font-extrabold text-ink dark:text-slate-100 leading-snug">
                                   {getProjectTitle(proj, lang)}
                                 </h3>
                                 {outcome && (
-                                  <p className="text-xs text-ink-muted leading-snug">{outcome}</p>
+                                  <p className="text-xs text-ink-muted dark:text-slate-400 leading-snug">{outcome}</p>
                                 )}
                               </div>
                               <button
@@ -1027,8 +1027,8 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                                 }}
                                 className={`shrink-0 min-h-[44px] px-3 rounded-xl border text-xs font-bold whitespace-nowrap ${
                                   coreGateUnlocked
-                                    ? 'bg-surface border-hairline hover:border-accent/40 text-accent'
-                                    : 'bg-canvas border-hairline text-ink-soft opacity-60 cursor-not-allowed'
+                                    ? 'bg-surface dark:bg-slate-900 border-hairline dark:border-slate-700 hover:border-accent/40 dark:hover:border-teal-500/50 text-accent dark:text-teal-400'
+                                    : 'bg-canvas dark:bg-slate-800/50 border-hairline dark:border-slate-800 text-ink-soft dark:text-slate-500 opacity-60 cursor-not-allowed'
                                 }`}
                               >
                                 {atCap
@@ -1046,15 +1046,15 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                     <section className="space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 min-w-0">
-                          <Repeat className="w-3.5 h-3.5 text-sage-text shrink-0" aria-hidden="true" />
-                          <span className="text-xs font-extrabold uppercase tracking-wide text-ink-muted truncate">
+                          <Repeat className="w-3.5 h-3.5 text-sage-text dark:text-emerald-400 shrink-0" aria-hidden="true" />
+                          <span className="text-xs font-extrabold uppercase tracking-wide text-ink-muted dark:text-slate-400 truncate">
                             {t('wellnessBreakdown.runningOnAutopilotSection')}
                           </span>
-                          <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-canvas border border-hairline text-[9px] font-bold uppercase text-ink-soft">
+                          <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-canvas dark:bg-slate-800 border border-hairline dark:border-slate-700 text-[9px] font-bold uppercase text-ink-soft dark:text-slate-400">
                             {t('wellnessBreakdown.currentSnapshotBadge')}
                           </span>
                         </div>
-                        <span className="px-2 py-0.5 rounded-full bg-sage-bg border border-sage-border text-sage-text text-[10px] font-bold tabular-nums shrink-0">
+                        <span className="px-2 py-0.5 rounded-full bg-sage-bg dark:bg-emerald-950/45 border border-sage-border dark:border-emerald-800/60 text-sage-text dark:text-emerald-300 text-[10px] font-bold tabular-nums shrink-0">
                           {autopilotProjects.length + activeAutopilotItems.length}
                         </span>
                       </div>
@@ -1068,20 +1068,20 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                           return (
                             <article
                               key={`ap-prj-${proj.code}`}
-                              className="rounded-2xl bg-sage-bg/50 border border-sage-border p-3.5 flex items-start justify-between gap-2.5"
+                              className="rounded-2xl bg-sage-bg/50 dark:bg-emerald-950/35 border border-sage-border dark:border-emerald-800/60 p-3.5 flex items-start justify-between gap-2.5"
                             >
                               <div className="min-w-0 flex-1 space-y-0.5">
-                                <div className="text-[10px] font-bold uppercase text-sage-text">
+                                <div className="text-[10px] font-bold uppercase text-sage-text dark:text-emerald-300">
                                   {proj.domain} · {proj.code}
                                 </div>
-                                <h3 className="text-sm font-extrabold text-ink leading-snug">
+                                <h3 className="text-sm font-extrabold text-ink dark:text-slate-100 leading-snug">
                                   {getProjectTitle(proj, lang)}
                                 </h3>
                                 {sub && (
-                                  <p className="text-xs text-ink-muted leading-snug">{sub}</p>
+                                  <p className="text-xs text-ink-muted dark:text-slate-400 leading-snug">{sub}</p>
                                 )}
                               </div>
-                              <span className="shrink-0 px-2 py-0.5 rounded-full bg-surface border border-sage-border text-sage-text text-[10px] font-bold">
+                              <span className="shrink-0 px-2 py-0.5 rounded-full bg-surface dark:bg-slate-900 border border-sage-border dark:border-emerald-800/60 text-sage-text dark:text-emerald-300 text-[10px] font-bold">
                                 {t('wellnessBreakdown.autopilotProjectBadge')}
                               </span>
                             </article>
@@ -1091,18 +1091,18 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                         {activeAutopilotItems.map((ap) => (
                           <article
                             key={`ap-item-${ap.id}`}
-                            className="rounded-2xl bg-canvas border border-hairline p-3 flex items-start justify-between gap-2.5"
+                            className="rounded-2xl bg-canvas dark:bg-slate-800/60 border border-hairline dark:border-slate-800 p-3 flex items-start justify-between gap-2.5"
                           >
                             <div className="min-w-0 flex-1 space-y-0.5">
-                              <div className="text-[10px] font-bold uppercase text-ink-soft">
+                              <div className="text-[10px] font-bold uppercase text-ink-soft dark:text-slate-400">
                                 {[ap.category, ap.frequency].filter(Boolean).join(' · ') ||
                                   t('wellnessBreakdown.autopilotRoutineBadge')}
                               </div>
-                              <h3 className="text-xs font-extrabold text-ink leading-snug">
+                              <h3 className="text-xs font-extrabold text-ink dark:text-slate-100 leading-snug">
                                 {getAutopilotDisplayTitle(ap, lang)}
                               </h3>
                             </div>
-                            <span className="shrink-0 px-2 py-0.5 rounded-full bg-surface border border-hairline text-ink-muted text-[10px] font-bold tabular-nums">
+                            <span className="shrink-0 px-2 py-0.5 rounded-full bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-700 text-ink-muted dark:text-slate-300 text-[10px] font-bold tabular-nums">
                               {formatAutopilotStatusPill(ap)}
                             </span>
                           </article>
@@ -1115,11 +1115,11 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                     <section className="space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 min-w-0">
-                          <CalendarClock className="w-3.5 h-3.5 text-tealsoft-text shrink-0" aria-hidden="true" />
-                          <span className="text-xs font-extrabold uppercase tracking-wide text-ink-muted truncate">
+                          <CalendarClock className="w-3.5 h-3.5 text-tealsoft-text dark:text-teal-300 shrink-0" aria-hidden="true" />
+                          <span className="text-xs font-extrabold uppercase tracking-wide text-ink-muted dark:text-slate-400 truncate">
                             {t('wellnessBreakdown.waitingByDateSection')}
                           </span>
-                          <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-canvas border border-hairline text-[9px] font-bold uppercase text-ink-soft">
+                          <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-canvas dark:bg-slate-800 border border-hairline dark:border-slate-700 text-[9px] font-bold uppercase text-ink-soft dark:text-slate-400">
                             {t('wellnessBreakdown.currentSnapshotBadge')}
                           </span>
                         </div>
@@ -1129,7 +1129,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                             onClose();
                             onOpenWaitingTab('WAITING_DATE');
                           }}
-                          className="shrink-0 px-2 py-0.5 rounded-full bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text text-[10px] font-bold tabular-nums inline-flex items-center gap-1"
+                          className="shrink-0 px-2 py-0.5 rounded-full bg-tealsoft-bg dark:bg-teal-950/45 border border-tealsoft-border dark:border-teal-800/60 text-tealsoft-text dark:text-teal-300 text-[10px] font-bold tabular-nums inline-flex items-center gap-1"
                         >
                           <span>{waiting.waitingByDate.all.length}</span>
                           <ArrowRight className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
@@ -1159,27 +1159,27 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                               key={`wbd-snap-${entry.item.source}-${entry.item.id}`}
                               className={`rounded-2xl border p-3 flex items-start justify-between gap-2.5 ${
                                 isReady
-                                  ? 'bg-amberwarm-bg/35 border-amberwarm-border/80'
-                                  : 'bg-tealsoft-bg/35 border-tealsoft-border/80'
+                                  ? 'bg-amberwarm-bg/35 dark:bg-amber-950/30 border-amberwarm-border/80 dark:border-amber-800/60'
+                                  : 'bg-tealsoft-bg/35 dark:bg-teal-950/30 border-tealsoft-border/80 dark:border-teal-800/60'
                               }`}
                             >
                               <div className="min-w-0 flex-1 space-y-1">
-                                <h3 className="text-xs font-extrabold text-ink leading-snug break-words">
+                                <h3 className="text-xs font-extrabold text-ink dark:text-slate-100 leading-snug break-words">
                                   {getWaitingDisplaySubject(entry.item, lang)}
                                 </h3>
                                 <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
                                   <span
                                     className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-bold tabular-nums ${
                                       isReady
-                                        ? 'bg-amberwarm-bg border-amberwarm-border text-amberwarm-text'
-                                        : 'bg-surface border-tealsoft-border text-tealsoft-text'
+                                        ? 'bg-amberwarm-bg dark:bg-amber-950/45 border-amberwarm-border dark:border-amber-800/60 text-amberwarm-text dark:text-amber-300'
+                                        : 'bg-surface dark:bg-slate-900 border-tealsoft-border dark:border-teal-800/60 text-tealsoft-text dark:text-teal-300'
                                     }`}
                                   >
                                     <CalendarClock className="w-3 h-3 shrink-0" aria-hidden="true" />
                                     <span>{badgeText}</span>
                                   </span>
                                   {entry.item.context && (
-                                    <span className="px-2 py-0.5 rounded-full bg-surface border border-hairline font-semibold text-ink-muted">
+                                    <span className="px-2 py-0.5 rounded-full bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-700 font-semibold text-ink-muted dark:text-slate-300">
                                       {entry.item.context}
                                     </span>
                                   )}
@@ -1193,7 +1193,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                                     onClose();
                                     onOpenWaitingTab('WAITING_DATE');
                                   }}
-                                  className="shrink-0 min-h-[44px] px-2.5 rounded-xl bg-accent hover:bg-accent-hover text-white text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap"
+                                  className="shrink-0 min-h-[44px] px-2.5 rounded-xl bg-accent dark:bg-teal-600 hover:bg-accent-hover dark:hover:bg-teal-500 text-white text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap"
                                 >
                                   <span>{t('wellnessBreakdown.actBtn')}</span>
                                   <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -1206,16 +1206,16 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                     </section>
                   )}
 
-                  <div className="border-t border-hairline pt-1" />
+                  <div className="border-t border-hairline dark:border-slate-800 pt-1" />
                 </div>
               )}
 
               <section className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-extrabold uppercase tracking-wide text-ink-muted">
+                  <span className="text-xs font-extrabold uppercase tracking-wide text-ink-muted dark:text-slate-400">
                     {t('wellnessBreakdown.simplificationsTitle', { window: windowLabel })}
                   </span>
-                  <span className="px-2 py-0.5 rounded-full bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text text-[10px] font-bold tabular-nums">
+                  <span className="px-2 py-0.5 rounded-full bg-tealsoft-bg dark:bg-teal-950/45 border border-tealsoft-border dark:border-teal-800/60 text-tealsoft-text dark:text-teal-300 text-[10px] font-bold tabular-nums">
                     {selectedLogEntries.length}
                   </span>
                 </div>
@@ -1226,16 +1226,16 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                   autopilotProjects.length === 0 &&
                   activeAutopilotItems.length === 0 &&
                   waiting.waitingByDate.all.length === 0 ? (
-                  <div className="rounded-3xl bg-canvas border border-hairline p-5 text-center space-y-2">
-                    <div className="text-sm font-extrabold text-ink">
+                  <div className="rounded-3xl bg-canvas dark:bg-slate-800/60 border border-hairline dark:border-slate-800 p-5 text-center space-y-2">
+                    <div className="text-sm font-extrabold text-ink dark:text-slate-100">
                       {t('wellnessBreakdown.simplifiedEmptyTitle')}
                     </div>
-                    <p className="text-xs text-ink-muted leading-relaxed">
+                    <p className="text-xs text-ink-muted dark:text-slate-400 leading-relaxed">
                       {t('wellnessBreakdown.simplifiedEmptyBody')}
                     </p>
                   </div>
                 ) : (
-                  <p className="text-xs text-ink-muted bg-canvas border border-hairline rounded-2xl px-3.5 py-3">
+                  <p className="text-xs text-ink-muted dark:text-slate-400 bg-canvas dark:bg-slate-800/60 border border-hairline dark:border-slate-800 rounded-2xl px-3.5 py-3">
                     {t('wellnessBreakdown.simplifiedWindowEmpty', { window: windowLabel })}
                   </p>
                 )}
@@ -1250,7 +1250,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                 <button
                   type="button"
                   onClick={onLogRest}
-                  className="min-h-[44px] px-3 rounded-2xl bg-sage-bg border border-sage-border text-sage-text text-xs font-bold flex items-center justify-center gap-1.5"
+                  className="min-h-[44px] px-3 rounded-2xl bg-sage-bg dark:bg-emerald-950/45 border border-sage-border dark:border-emerald-800/60 text-sage-text dark:text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5"
                 >
                   <Coffee className="w-4 h-4 shrink-0" />
                   <span>{t('wellness.restBtn')}</span>
@@ -1258,7 +1258,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                 <button
                   type="button"
                   onClick={onLogFun}
-                  className="min-h-[44px] px-3 rounded-2xl bg-indigosoft-bg border border-indigosoft-border text-indigosoft-text text-xs font-bold flex items-center justify-center gap-1.5"
+                  className="min-h-[44px] px-3 rounded-2xl bg-indigosoft-bg dark:bg-indigo-950/45 border border-indigosoft-border dark:border-indigo-800/60 text-indigosoft-text dark:text-indigo-300 text-xs font-bold flex items-center justify-center gap-1.5"
                 >
                   <Sparkles className="w-4 h-4 shrink-0" />
                   <span>{t('focus.funLogBtn')}</span>
@@ -1266,14 +1266,14 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
               </div>
 
               {selectedLogEntries.length === 0 ? (
-                <div className="rounded-3xl bg-canvas border border-hairline p-6 text-center space-y-2.5 my-1">
-                  <div className="w-12 h-12 rounded-2xl bg-indigosoft-bg border border-indigosoft-border text-indigosoft-text mx-auto flex items-center justify-center">
+                <div className="rounded-3xl bg-canvas dark:bg-slate-800/60 border border-hairline dark:border-slate-800 p-6 text-center space-y-2.5 my-1">
+                  <div className="w-12 h-12 rounded-2xl bg-indigosoft-bg dark:bg-indigo-950/45 border border-indigosoft-border dark:border-indigo-800/60 text-indigosoft-text dark:text-indigo-300 mx-auto flex items-center justify-center">
                     <Sparkles className="w-5 h-5" />
                   </div>
-                  <div className="text-sm font-extrabold text-ink">
+                  <div className="text-sm font-extrabold text-ink dark:text-slate-100">
                     {t('wellnessBreakdown.fulfillmentEmptyTitle')}
                   </div>
-                  <p className="text-xs text-ink-muted leading-relaxed max-w-xs mx-auto">
+                  <p className="text-xs text-ink-muted dark:text-slate-400 leading-relaxed max-w-xs mx-auto">
                     {t('wellnessBreakdown.fulfillmentEmptyToday')}
                   </p>
                   <button
@@ -1282,7 +1282,7 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
                       onClose();
                       onOpenFocus();
                     }}
-                    className="min-h-[44px] px-4 rounded-xl bg-surface border border-indigosoft-border text-indigosoft-text text-xs font-bold inline-flex items-center gap-1.5"
+                    className="min-h-[44px] px-4 rounded-xl bg-surface dark:bg-slate-900 border border-indigosoft-border dark:border-indigo-800/60 text-indigosoft-text dark:text-indigo-300 text-xs font-bold inline-flex items-center gap-1.5"
                   >
                     <span>{t('wellnessBreakdown.openFocusBtn')}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -1291,10 +1291,10 @@ export const WellnessTileDrawer: React.FC<WellnessTileDrawerProps> = ({
               ) : (
                 <section className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-extrabold uppercase tracking-wide text-ink-muted">
+                    <span className="text-xs font-extrabold uppercase tracking-wide text-ink-muted dark:text-slate-400">
                       {t('wellnessBreakdown.fulfillmentLogTitle', { window: windowLabel })}
                     </span>
-                    <span className="px-2 py-0.5 rounded-full bg-indigosoft-bg border border-indigosoft-border text-indigosoft-text text-[10px] font-bold tabular-nums">
+                    <span className="px-2 py-0.5 rounded-full bg-indigosoft-bg dark:bg-indigo-950/45 border border-indigosoft-border dark:border-indigo-800/60 text-indigosoft-text dark:text-indigo-300 text-[10px] font-bold tabular-nums">
                       {t('wellness.fairMeterPoints', { pts: fulfillmentWindowPts })}
                     </span>
                   </div>

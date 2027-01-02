@@ -552,8 +552,121 @@ function doPost(e) {
 
     if (action === "ADD_BRAIN_PARK") {
       var bpSheet = ss.getSheetByName("Brain_Park");
-      bpSheet.appendRow([nowIso, data.raw_text, data.lang_detected || "EN", "UNPROCESSED"]);
-      return jsonResponse({ status: "success" });
+      var bpTs = String(data.timestamp || nowIso).trim();
+      var bpId = String(data.id || "").trim();
+      var bpLang = data.lang_detected || "EN";
+      var bpAdded = false;
+
+      if (bpSheet && bpSheet.getLastRow() >= 1) {
+        var bpAddHeaders = bpSheet
+          .getRange(1, 1, 1, Math.max(1, bpSheet.getLastColumn()))
+          .getValues()[0];
+        var bpAddIdCol = getHeaderIndex(bpAddHeaders, "id");
+        if (bpAddIdCol !== -1) {
+          var newBpRow = new Array(bpAddHeaders.length);
+          for (var bh = 0; bh < bpAddHeaders.length; bh++) newBpRow[bh] = "";
+          var setBpField = function(name, value) {
+            var idx = getHeaderIndex(bpAddHeaders, name);
+            if (idx !== -1) newBpRow[idx] = value;
+          };
+          setBpField("id", bpId);
+          setBpField("timestamp", bpTs);
+          setBpField("raw_text", data.raw_text);
+          setBpField("lang_detected", bpLang);
+          setBpField("status", "UNPROCESSED");
+          bpSheet.appendRow(newBpRow);
+          bpAdded = true;
+        }
+      }
+
+      if (!bpAdded && bpSheet) {
+        bpSheet.appendRow([bpTs, data.raw_text, bpLang, "UNPROCESSED"]);
+      }
+
+      var bpResp = { status: "success", timestamp: bpTs };
+      if (bpId) bpResp.id = bpId;
+      return jsonResponse(bpResp);
+    }
+
+    if (action === "UPDATE_BRAIN_PARK") {
+      var ubpSheet = ss.getSheetByName("Brain_Park");
+      var matchedBp = false;
+      var targetBpId = String(data.id || "").trim();
+      var targetBpTs = String(data.timestamp || "").trim();
+      var targetPrevText = String(
+        data.prev_raw_text !== undefined ? data.prev_raw_text : (data.raw_text || "")
+      ).trim();
+
+      if (ubpSheet) {
+        var bpData = ubpSheet.getDataRange().getValues();
+        if (bpData.length > 1) {
+          var bpHeaders = bpData[0];
+          var bpIdCol = getHeaderIndex(bpHeaders, "id");
+          var bpTsCol = getHeaderIndex(bpHeaders, "timestamp");
+          var bpTextCol = getHeaderIndex(bpHeaders, "raw_text");
+          var bpStatusCol = getHeaderIndex(bpHeaders, "status");
+          if (bpTsCol === -1) bpTsCol = 0;
+          if (bpTextCol === -1) bpTextCol = 1;
+          if (bpStatusCol === -1) bpStatusCol = 3;
+
+          var bpSheetTz = ss.getSpreadsheetTimeZone() || "UTC";
+          var matchedBpRow = -1;
+
+          // Pass 1: Match reliably by id when available
+          if (targetBpId && bpIdCol !== -1) {
+            for (var br1 = bpData.length - 1; br1 >= 1; br1--) {
+              if (String(bpData[br1][bpIdCol] || "").trim() === targetBpId) {
+                matchedBpRow = br1;
+                break;
+              }
+            }
+          }
+
+          // Pass 2: Fallback match for legacy rows without id (timestamp + prev raw_text)
+          if (matchedBpRow === -1 && targetPrevText) {
+            var targetTsMs = targetBpTs ? Date.parse(targetBpTs) : NaN;
+            for (var br2 = bpData.length - 1; br2 >= 1; br2--) {
+              var rowText = String(bpData[br2][bpTextCol] || "").trim();
+              if (rowText !== targetPrevText) continue;
+              var rawRowTs = normalizeCellValue(bpData[br2][bpTsCol], "timestamp", bpSheetTz);
+              var rowTsStr = String(rawRowTs || "").trim();
+              if (!targetBpTs) {
+                matchedBpRow = br2;
+                break;
+              }
+              if (rowTsStr === targetBpTs) {
+                matchedBpRow = br2;
+                break;
+              }
+              var rowTsMs = Date.parse(rowTsStr);
+              if (!isNaN(targetTsMs) && !isNaN(rowTsMs) && Math.abs(rowTsMs - targetTsMs) <= 2000) {
+                matchedBpRow = br2;
+                break;
+              }
+            }
+          }
+
+          if (matchedBpRow !== -1) {
+            if (data.raw_text !== undefined) {
+              var nextBpText = String(data.raw_text || "").trim();
+              if (nextBpText) {
+                ubpSheet.getRange(matchedBpRow + 1, bpTextCol + 1).setValue(nextBpText);
+              }
+            }
+            if (data.status !== undefined) {
+              var nextBpStatus = String(data.status || "").trim().toUpperCase();
+              if (nextBpStatus === "PARKED" || nextBpStatus === "DISCARD") {
+                ubpSheet.getRange(matchedBpRow + 1, bpStatusCol + 1).setValue(nextBpStatus);
+              }
+            }
+            matchedBp = true;
+          }
+        }
+      }
+
+      var ubpResp = { status: "success", matched: matchedBp };
+      if (targetBpId) ubpResp.id = targetBpId;
+      return jsonResponse(ubpResp);
     }
 
     if (action === "UPDATE_KIT") {
@@ -874,6 +987,8 @@ function doPost(e) {
     if (action === "UPDATE_AUTOPILOT") {
       var autoSheet = ss.getSheetByName("Autopilot");
       var matchedAutopilot = false;
+      var revokedWellnessLog = false;
+      var targetAutoId = String(data.id || "").trim();
       if (autoSheet) {
         var aData = autoSheet.getDataRange().getValues();
         if (aData.length > 1) {
@@ -882,7 +997,6 @@ function doPost(e) {
           var aStatCol = getHeaderIndex(aHeaders, "status_value");
           var aDueCol = getHeaderIndex(aHeaders, "next_due_date");
           var aApStatusCol = getHeaderIndex(aHeaders, "autopilot_status");
-          var targetAutoId = String(data.id || "").trim();
 
           if (aIdCol !== -1 && targetAutoId) {
             for (var a = 1; a < aData.length; a++) {
@@ -907,7 +1021,45 @@ function doPost(e) {
           }
         }
       }
-      return jsonResponse({ status: "success", id: data.id, matched: matchedAutopilot });
+
+      var shouldRevokeLog =
+        data.revoke_wellness_log === true ||
+        String(data.revoke_wellness_log || "").trim().toLowerCase() === "true";
+
+      if (shouldRevokeLog && targetAutoId) {
+        var revokeDate = formatDateOnly(data.revoke_date || new Date(), ROME_TZ);
+        var rwApSheet = ss.getSheetByName("Wellness_Log");
+        if (rwApSheet) {
+          var rwApData = rwApSheet.getDataRange().getValues();
+          if (rwApData.length > 1) {
+            var rwApHeaders = rwApData[0];
+            var rwApDateCol = getHeaderIndex(rwApHeaders, "date");
+            var rwApTaskCol = getHeaderIndex(rwApHeaders, "task_id");
+            var rwApActionCol = getHeaderIndex(rwApHeaders, "action_type");
+            if (rwApDateCol !== -1 && rwApTaskCol !== -1 && rwApActionCol !== -1) {
+              var normTargetAutoId = targetAutoId.toLowerCase();
+              for (var rwi = rwApData.length - 1; rwi >= 1; rwi--) {
+                var apActionType = String(rwApData[rwi][rwApActionCol] || "").trim().toUpperCase();
+                if (apActionType !== "AUTOPILOT" && apActionType !== "AUTOPILOT_WIN") continue;
+                var apTaskId = String(rwApData[rwi][rwApTaskCol] || "").trim().toLowerCase();
+                if (apTaskId !== normTargetAutoId) continue;
+                var apDateStr = formatDateOnly(rwApData[rwi][rwApDateCol], ROME_TZ);
+                if (apDateStr === revokeDate) {
+                  rwApSheet.deleteRow(rwi + 1);
+                  revokedWellnessLog = true;
+                }
+              }
+            }
+          }
+        }
+      }
+
+      return jsonResponse({
+        status: "success",
+        id: data.id,
+        matched: matchedAutopilot,
+        revoked_wellness_log: revokedWellnessLog
+      });
     }
 
     if (action === "LOG_WELLNESS") {

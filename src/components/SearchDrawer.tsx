@@ -193,45 +193,45 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
           key={res.key}
           className={`rounded-2xl border p-3.5 space-y-2 ${
             isEnergyShielded
-              ? 'bg-amberwarm-bg/25 border-amberwarm-border/70'
-              : 'bg-canvas border-hairline'
+              ? 'bg-amberwarm-bg/25 dark:bg-amber-950/30 border-amberwarm-border/70 dark:border-amber-800/60'
+              : 'bg-canvas dark:bg-slate-800/60 border-hairline dark:border-slate-800'
           }`}
         >
           <div className="flex flex-wrap items-center gap-1.5">
             {isEnergyShielded ? (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-[10px] font-bold">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amberwarm-bg dark:bg-amber-950/45 border border-amberwarm-border dark:border-amber-800/60 text-amberwarm-text dark:text-amber-300 text-[10px] font-bold">
                 <Shield className="w-3 h-3 shrink-0" />
                 <span>{t('search.statusShieldedEnergy', { energy: task.energy })}</span>
               </span>
             ) : isCapShielded ? (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigosoft-bg border border-indigosoft-border text-indigosoft-text text-[10px] font-bold">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigosoft-bg dark:bg-indigo-950/45 border border-indigosoft-border dark:border-indigo-800/60 text-indigosoft-text dark:text-indigo-300 text-[10px] font-bold">
                 <Shield className="w-3 h-3 shrink-0" />
                 <span>{t('search.statusShieldedCap')}</span>
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sage-bg border border-sage-border text-sage-text text-[10px] font-bold">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sage-bg dark:bg-emerald-950/45 border border-sage-border dark:border-emerald-800/60 text-sage-text dark:text-emerald-300 text-[10px] font-bold">
                 <Zap className="w-3 h-3 shrink-0" />
                 <span>{t('search.statusActive', { energy: task.energy })}</span>
               </span>
             )}
             {task.context && (
-              <span className="px-2 py-0.5 rounded-full bg-surface border border-hairline text-[10px] font-semibold text-ink-muted">
+              <span className="px-2 py-0.5 rounded-full bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-700 text-[10px] font-semibold text-ink-muted dark:text-slate-300">
                 {task.context}
               </span>
             )}
             {task.project_code && task.project_code.toUpperCase() !== 'NONE' && (
-              <span className="px-2 py-0.5 rounded-full bg-surface border border-hairline text-[10px] font-semibold text-ink-muted">
+              <span className="px-2 py-0.5 rounded-full bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-700 text-[10px] font-semibold text-ink-muted dark:text-slate-300">
                 {task.project_code}
               </span>
             )}
           </div>
 
-          <h3 className="text-sm font-extrabold text-ink leading-snug break-words">
+          <h3 className="text-sm font-extrabold text-ink dark:text-slate-100 leading-snug break-words">
             {getTaskTitle(task, lang)}
           </h3>
 
           {matchedKitSnippet && (
-            <div className="flex items-start gap-1.5 rounded-xl bg-tealsoft-bg/60 border border-tealsoft-border px-2.5 py-1.5 text-[11px] text-tealsoft-text">
+            <div className="flex items-start gap-1.5 rounded-xl bg-tealsoft-bg/60 dark:bg-teal-950/45 border border-tealsoft-border dark:border-teal-800/60 px-2.5 py-1.5 text-[11px] text-tealsoft-text dark:text-teal-300">
               <Lock className="w-3 h-3 shrink-0 mt-0.5" />
               <span className="min-w-0 break-words">
                 <strong className="font-bold">{t('search.kitMatchLabel')}: </strong>
@@ -247,7 +247,7 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
                 onClose();
                 onJumpToTask(task);
               }}
-              className="min-h-[40px] px-3 rounded-xl bg-accent hover:bg-accent-hover text-white text-xs font-bold flex items-center gap-1.5 transition-colors"
+              className="min-h-[40px] px-3 rounded-xl bg-accent dark:bg-teal-600 hover:bg-accent-hover dark:hover:bg-teal-500 text-white text-xs font-bold flex items-center gap-1.5 transition-colors"
             >
               <Zap className="w-3.5 h-3.5 shrink-0" />
               <span>{t('search.actionExecute')}</span>
@@ -274,16 +274,16 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
           key={res.key}
           className={`rounded-2xl border p-3.5 space-y-2 ${
             isReplied
-              ? 'bg-sage-bg/35 border-sage-border'
+              ? 'bg-sage-bg/35 dark:bg-emerald-950/30 border-sage-border dark:border-emerald-800/60'
               : timing.isOverdue72h || isDateReached
-                ? 'bg-amberwarm-bg/30 border-amberwarm-border'
-                : 'bg-canvas border-hairline'
+                ? 'bg-amberwarm-bg/30 dark:bg-amber-950/30 border-amberwarm-border dark:border-amber-800/60'
+                : 'bg-canvas dark:bg-slate-800/60 border-hairline dark:border-slate-800'
           }`}
         >
           <div className="flex flex-wrap items-center gap-1.5">
             {isDateBound ? (
               isDateReached ? (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-[10px] font-bold">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amberwarm-bg dark:bg-amber-950/45 border border-amberwarm-border dark:border-amber-800/60 text-amberwarm-text dark:text-amber-300 text-[10px] font-bold">
                   <CalendarClock className="w-3 h-3 shrink-0" />
                   <span>
                     {shortDate
@@ -292,7 +292,7 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
                   </span>
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text text-[10px] font-bold">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-tealsoft-bg dark:bg-teal-950/45 border border-tealsoft-border dark:border-teal-800/60 text-tealsoft-text dark:text-teal-300 text-[10px] font-bold">
                   <CalendarClock className="w-3 h-3 shrink-0" />
                   <span>
                     {shortDate
@@ -302,29 +302,29 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
                 </span>
               )
             ) : isReplied ? (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sage-bg border border-sage-border text-sage-text text-[10px] font-bold">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sage-bg dark:bg-emerald-950/45 border border-sage-border dark:border-emerald-800/60 text-sage-text dark:text-emerald-300 text-[10px] font-bold">
                 <MailCheck className="w-3 h-3 shrink-0" />
                 <span>{t('search.statusReplied')}</span>
               </span>
             ) : timing.isOverdue72h ? (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-[10px] font-bold">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amberwarm-bg dark:bg-amber-950/45 border border-amberwarm-border dark:border-amber-800/60 text-amberwarm-text dark:text-amber-300 text-[10px] font-bold">
                 <AlertCircle className="w-3 h-3 shrink-0" />
                 <span>{t('search.statusDue72h')}</span>
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text text-[10px] font-bold">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-tealsoft-bg dark:bg-teal-950/45 border border-tealsoft-border dark:border-teal-800/60 text-tealsoft-text dark:text-teal-300 text-[10px] font-bold">
                 <Hourglass className="w-3 h-3 shrink-0" />
                 <span>{t('search.statusFollowUp72h')}</span>
               </span>
             )}
             {item.recipient && (
-              <span className="text-[11px] font-semibold text-ink-muted truncate max-w-full">
+              <span className="text-[11px] font-semibold text-ink-muted dark:text-slate-400 truncate max-w-full">
                 {item.recipient}
               </span>
             )}
           </div>
 
-          <h3 className="text-sm font-extrabold text-ink leading-snug break-words">
+          <h3 className="text-sm font-extrabold text-ink dark:text-slate-100 leading-snug break-words">
             {getWaitingDisplaySubject(item, lang)}
           </h3>
 
@@ -334,7 +334,7 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
                 href={gmailUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="min-h-[40px] px-3 rounded-xl bg-surface border border-hairline hover:border-accent/40 text-accent text-xs font-bold flex items-center gap-1.5"
+                className="min-h-[40px] px-3 rounded-xl bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-700 hover:border-accent/40 dark:hover:border-teal-500/50 text-accent dark:text-teal-400 text-xs font-bold flex items-center gap-1.5"
               >
                 <Mail className="w-3.5 h-3.5 shrink-0" />
                 <span>{t('search.actionOpenGmail')}</span>
@@ -347,7 +347,7 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
                 onClose();
                 onOpenWaiting(isDateBound ? 'WAITING_DATE' : 'FOLLOW_UP');
               }}
-              className="min-h-[40px] px-3 rounded-xl bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text text-xs font-bold flex items-center gap-1.5"
+              className="min-h-[40px] px-3 rounded-xl bg-tealsoft-bg dark:bg-teal-950/45 border border-tealsoft-border dark:border-teal-800/60 text-tealsoft-text dark:text-teal-300 text-xs font-bold flex items-center gap-1.5"
             >
               <span>
                 {isDateBound ? t('search.actionOpenWaitingDate') : t('search.actionOpenFollowUp')}
@@ -365,15 +365,15 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
       return (
         <article
           key={res.key}
-          className="rounded-2xl bg-canvas border border-hairline p-3.5 space-y-2"
+          className="rounded-2xl bg-canvas dark:bg-slate-800/60 border border-hairline dark:border-slate-800 p-3.5 space-y-2"
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text text-[10px] font-bold">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-tealsoft-bg dark:bg-teal-950/45 border border-tealsoft-border dark:border-teal-800/60 text-tealsoft-text dark:text-teal-300 text-[10px] font-bold">
                 <Inbox className="w-3 h-3 shrink-0" />
                 <span>{t('search.statusBrainPark')}</span>
               </span>
-              <span className="px-2 py-0.5 rounded-full bg-surface border border-hairline text-[10px] font-bold text-ink-soft uppercase">
+              <span className="px-2 py-0.5 rounded-full bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-700 text-[10px] font-bold text-ink-soft dark:text-slate-400 uppercase">
                 {item.lang_detected}
               </span>
             </div>
@@ -383,8 +383,8 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
               onClick={() => void handleCopyBrainPark(res.key, item.raw_text)}
               className={`min-h-[38px] px-2.5 rounded-xl border text-xs font-bold flex items-center gap-1 shrink-0 transition-colors ${
                 isCopied
-                  ? 'bg-sage-bg border-sage-border text-sage-text'
-                  : 'bg-surface border-hairline text-ink-muted hover:text-accent hover:border-accent/40'
+                  ? 'bg-sage-bg dark:bg-emerald-950/45 border-sage-border dark:border-emerald-800/60 text-sage-text dark:text-emerald-300'
+                  : 'bg-surface dark:bg-slate-900 border-hairline dark:border-slate-700 text-ink-muted dark:text-slate-300 hover:text-accent dark:hover:text-teal-400 hover:border-accent/40 dark:hover:border-teal-500/50'
               }`}
             >
               {isCopied ? (
@@ -400,7 +400,7 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
               )}
             </button>
           </div>
-          <p className="text-sm text-ink leading-relaxed break-words whitespace-pre-wrap">
+          <p className="text-sm text-ink dark:text-slate-100 leading-relaxed break-words whitespace-pre-wrap">
             {item.raw_text}
           </p>
         </article>
@@ -413,27 +413,27 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
       return (
         <article
           key={res.key}
-          className="rounded-2xl bg-canvas border border-hairline p-3.5 space-y-2"
+          className="rounded-2xl bg-canvas dark:bg-slate-800/60 border border-hairline dark:border-slate-800 p-3.5 space-y-2"
         >
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigosoft-bg border border-indigosoft-border text-indigosoft-text text-[10px] font-bold">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigosoft-bg dark:bg-indigo-950/45 border border-indigosoft-border dark:border-indigo-800/60 text-indigosoft-text dark:text-indigo-300 text-[10px] font-bold">
               <FolderKanban className="w-3 h-3 shrink-0" />
               <span>{renderProjectStatusLabel(project.status)}</span>
             </span>
-            <span className="px-2 py-0.5 rounded-full bg-surface border border-hairline text-[10px] font-semibold text-ink-muted">
+            <span className="px-2 py-0.5 rounded-full bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-700 text-[10px] font-semibold text-ink-muted dark:text-slate-300">
               {project.code}
             </span>
             {project.domain && (
-              <span className="text-[10px] font-bold uppercase text-ink-soft">
+              <span className="text-[10px] font-bold uppercase text-ink-soft dark:text-slate-400">
                 {project.domain}
               </span>
             )}
           </div>
-          <h3 className="text-sm font-extrabold text-ink leading-snug break-words">
+          <h3 className="text-sm font-extrabold text-ink dark:text-slate-100 leading-snug break-words">
             {getProjectTitle(project, lang)}
           </h3>
           {outcome && (
-            <p className="text-xs text-ink-muted leading-snug break-words">{outcome}</p>
+            <p className="text-xs text-ink-muted dark:text-slate-400 leading-snug break-words">{outcome}</p>
           )}
           <div className="flex items-center justify-end pt-0.5">
             <button
@@ -442,10 +442,10 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
                 onClose();
                 onOpenGatekeeper();
               }}
-              className="min-h-[38px] px-3 rounded-xl bg-surface border border-hairline hover:border-accent/40 text-ink text-xs font-bold flex items-center gap-1.5"
+              className="min-h-[38px] px-3 rounded-xl bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-700 hover:border-accent/40 dark:hover:border-teal-500/50 text-ink dark:text-slate-100 text-xs font-bold flex items-center gap-1.5"
             >
               <span>{t('search.actionGatekeeper')}</span>
-              <ArrowRight className="w-3.5 h-3.5 shrink-0 text-accent" />
+              <ArrowRight className="w-3.5 h-3.5 shrink-0 text-accent dark:text-teal-400" />
             </button>
           </div>
         </article>
@@ -458,24 +458,24 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
       return (
         <article
           key={res.key}
-          className="rounded-2xl bg-canvas border border-hairline p-3.5 space-y-2"
+          className="rounded-2xl bg-canvas dark:bg-slate-800/60 border border-hairline dark:border-slate-800 p-3.5 space-y-2"
         >
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text text-[10px] font-bold">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-tealsoft-bg dark:bg-teal-950/45 border border-tealsoft-border dark:border-teal-800/60 text-tealsoft-text dark:text-teal-300 text-[10px] font-bold">
               <Repeat className="w-3 h-3 shrink-0" />
               <span>{t('search.statusAutopilot')}</span>
             </span>
             {item.category && (
-              <span className="text-[10px] font-bold uppercase text-ink-soft">
+              <span className="text-[10px] font-bold uppercase text-ink-soft dark:text-slate-400">
                 {item.category}
               </span>
             )}
           </div>
-          <h3 className="text-sm font-extrabold text-ink leading-snug break-words">
+          <h3 className="text-sm font-extrabold text-ink dark:text-slate-100 leading-snug break-words">
             {getAutopilotTitle(item, lang)}
           </h3>
           {notes && (
-            <p className="text-xs text-ink-muted leading-snug break-words">{notes}</p>
+            <p className="text-xs text-ink-muted dark:text-slate-400 leading-snug break-words">{notes}</p>
           )}
           <div className="flex items-center justify-end pt-0.5">
             <button
@@ -484,10 +484,10 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
                 onClose();
                 onOpenAutopilot();
               }}
-              className="min-h-[38px] px-3 rounded-xl bg-surface border border-hairline hover:border-accent/40 text-ink text-xs font-bold flex items-center gap-1.5"
+              className="min-h-[38px] px-3 rounded-xl bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-700 hover:border-accent/40 dark:hover:border-teal-500/50 text-ink dark:text-slate-100 text-xs font-bold flex items-center gap-1.5"
             >
               <span>{t('search.actionAutopilot')}</span>
-              <ArrowRight className="w-3.5 h-3.5 shrink-0 text-accent" />
+              <ArrowRight className="w-3.5 h-3.5 shrink-0 text-accent dark:text-teal-400" />
             </button>
           </div>
         </article>
@@ -500,22 +500,22 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
       return (
         <article
           key={res.key}
-          className="rounded-2xl bg-canvas border border-hairline p-3.5 space-y-2"
+          className="rounded-2xl bg-canvas dark:bg-slate-800/60 border border-hairline dark:border-slate-800 p-3.5 space-y-2"
         >
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-[10px] font-bold">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amberwarm-bg dark:bg-amber-950/45 border border-amberwarm-border dark:border-amber-800/60 text-amberwarm-text dark:text-amber-300 text-[10px] font-bold">
               <Tag className="w-3 h-3 shrink-0" />
               <span>{t('search.statusPriceWatch')}</span>
             </span>
-            <span className="px-2 py-0.5 rounded-full bg-surface border border-hairline text-[10px] font-semibold text-ink-muted">
+            <span className="px-2 py-0.5 rounded-full bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-700 text-[10px] font-semibold text-ink-muted dark:text-slate-300">
               {item.status}
             </span>
           </div>
-          <h3 className="text-sm font-extrabold text-ink leading-snug break-words">
+          <h3 className="text-sm font-extrabold text-ink dark:text-slate-100 leading-snug break-words">
             {getPriceWatchItemName(item, lang)}
           </h3>
           {notes && (
-            <p className="text-xs text-ink-muted leading-snug break-words">{notes}</p>
+            <p className="text-xs text-ink-muted dark:text-slate-400 leading-snug break-words">{notes}</p>
           )}
           <div className="flex items-center justify-end pt-0.5">
             <button
@@ -524,10 +524,10 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
                 onClose();
                 onOpenAutopilot();
               }}
-              className="min-h-[38px] px-3 rounded-xl bg-surface border border-hairline hover:border-accent/40 text-ink text-xs font-bold flex items-center gap-1.5"
+              className="min-h-[38px] px-3 rounded-xl bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-700 hover:border-accent/40 dark:hover:border-teal-500/50 text-ink dark:text-slate-100 text-xs font-bold flex items-center gap-1.5"
             >
               <span>{t('search.actionAutopilot')}</span>
-              <ArrowRight className="w-3.5 h-3.5 shrink-0 text-accent" />
+              <ArrowRight className="w-3.5 h-3.5 shrink-0 text-accent dark:text-teal-400" />
             </button>
           </div>
         </article>
@@ -543,28 +543,28 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
     return (
       <article
         key={res.key}
-        className="rounded-2xl bg-canvas border border-hairline p-3.5 space-y-2"
+        className="rounded-2xl bg-canvas dark:bg-slate-800/60 border border-hairline dark:border-slate-800 p-3.5 space-y-2"
       >
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sage-bg border border-sage-border text-sage-text text-[10px] font-bold">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sage-bg dark:bg-emerald-950/45 border border-sage-border dark:border-emerald-800/60 text-sage-text dark:text-emerald-300 text-[10px] font-bold">
                 <CheckCircle2 className="w-3 h-3 shrink-0" />
                 <span>{t('search.statusDone')}</span>
               </span>
               {item.projectCode && (
-                <span className="px-2 py-0.5 rounded-full bg-surface border border-hairline text-[10px] font-semibold text-ink-muted">
+                <span className="px-2 py-0.5 rounded-full bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-700 text-[10px] font-semibold text-ink-muted dark:text-slate-300">
                   {item.projectCode}
                 </span>
               )}
             </div>
-            <h3 className="text-sm font-extrabold text-ink leading-snug break-words">{title}</h3>
+            <h3 className="text-sm font-extrabold text-ink dark:text-slate-100 leading-snug break-words">{title}</h3>
           </div>
 
           <button
             type="button"
             onClick={() => onReopenCompleted(item)}
-            className="shrink-0 min-h-[40px] px-3 rounded-xl bg-surface border border-hairline hover:border-accent/40 hover:text-accent text-ink text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap"
+            className="shrink-0 min-h-[40px] px-3 rounded-xl bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-700 hover:border-accent/40 dark:hover:border-teal-500/50 hover:text-accent dark:hover:text-teal-400 text-ink dark:text-slate-100 text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap"
           >
             <RotateCcw className="w-3.5 h-3.5 shrink-0" />
             <span>{item.canReopenTask ? t('completed.reopenBtn') : t('completed.undoBtn')}</span>
@@ -582,14 +582,14 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 bg-ink/40 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
+      className="fixed inset-0 z-50 bg-ink/40 dark:bg-black/65 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
     >
-      <div className="w-full max-w-lg bg-surface border border-hairline rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col max-h-[88vh] overflow-hidden">
+      <div className="w-full max-w-lg bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-800 rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col max-h-[88vh] overflow-hidden">
         {/* Drawer Header + Input */}
-        <div className="px-4 pt-3.5 pb-3 border-b border-hairline space-y-2.5 shrink-0">
+        <div className="px-4 pt-3.5 pb-3 border-b border-hairline dark:border-slate-800 space-y-2.5 shrink-0">
           <div className="flex items-center gap-2">
             <div className="relative flex-1 min-w-0">
-              <Search className="w-4 h-4 text-ink-soft absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-ink-soft dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 ref={inputRef}
                 type="search"
@@ -597,7 +597,7 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t('search.placeholder')}
                 aria-label={t('search.title')}
-                className="w-full min-h-[44px] pl-9 pr-9 rounded-2xl border border-hairline bg-canvas text-sm text-ink placeholder:text-ink-soft focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
+                className="w-full min-h-[44px] pl-9 pr-9 rounded-2xl border border-hairline dark:border-slate-700 bg-canvas dark:bg-slate-950 text-sm text-ink dark:text-slate-100 placeholder:text-ink-soft dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-accent/25 dark:focus:ring-teal-500/30 focus:border-accent dark:focus:border-teal-500"
               />
               {hasQuery && (
                 <button
@@ -607,7 +607,7 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
                     inputRef.current?.focus();
                   }}
                   aria-label={t('search.clearAria')}
-                  className="w-8 h-8 rounded-xl flex items-center justify-center text-ink-soft hover:text-ink absolute right-1.5 top-1/2 -translate-y-1/2"
+                  className="w-8 h-8 rounded-xl flex items-center justify-center text-ink-soft dark:text-slate-400 hover:text-ink dark:hover:text-slate-100 absolute right-1.5 top-1/2 -translate-y-1/2"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -618,7 +618,7 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
               type="button"
               onClick={onClose}
               aria-label={t('common.close')}
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-ink-muted hover:text-ink hover:bg-canvas transition-colors shrink-0"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-ink-muted dark:text-slate-400 hover:text-ink dark:hover:text-slate-100 hover:bg-canvas dark:hover:bg-slate-800 transition-colors shrink-0"
             >
               <X className="w-5 h-5" />
             </button>
@@ -638,15 +638,15 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
                   aria-pressed={active}
                   className={`min-h-[36px] px-3 rounded-full border text-[11px] font-bold flex items-center gap-1 shrink-0 whitespace-nowrap transition-colors ${
                     active
-                      ? 'bg-accent border-accent text-white shadow-sm'
-                      : 'bg-canvas border-hairline text-ink-muted hover:text-ink'
+                      ? 'bg-accent dark:bg-teal-600 border-accent dark:border-teal-600 text-white shadow-sm'
+                      : 'bg-canvas dark:bg-slate-800/70 border-hairline dark:border-slate-700 text-ink-muted dark:text-slate-300 hover:text-ink dark:hover:text-slate-100'
                   }`}
                 >
                   <span>{t(chip.labelKey)}</span>
                   {showCount && (
                     <span
                       className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums leading-none ${
-                        active ? 'bg-white/20 text-white' : 'bg-surface text-ink-soft'
+                        active ? 'bg-white/20 text-white' : 'bg-surface dark:bg-slate-900 text-ink-soft dark:text-slate-400'
                       }`}
                     >
                       {count}
@@ -661,28 +661,28 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
         {/* Results / Calm Empty State */}
         <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2.5">
           {searchResult.isIdleEmpty ? (
-            <div className="rounded-3xl bg-canvas border border-hairline p-6 text-center space-y-2 my-2">
-              <div className="w-12 h-12 rounded-2xl bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text mx-auto flex items-center justify-center">
+            <div className="rounded-3xl bg-canvas dark:bg-slate-800/60 border border-hairline dark:border-slate-800 p-6 text-center space-y-2 my-2">
+              <div className="w-12 h-12 rounded-2xl bg-tealsoft-bg dark:bg-teal-950/45 border border-tealsoft-border dark:border-teal-800/60 text-tealsoft-text dark:text-teal-300 mx-auto flex items-center justify-center">
                 <Search className="w-5 h-5" />
               </div>
-              <div className="text-sm font-extrabold text-ink">{t('search.idleTitle')}</div>
-              <p className="text-xs text-ink-muted leading-relaxed max-w-xs mx-auto">
+              <div className="text-sm font-extrabold text-ink dark:text-slate-100">{t('search.idleTitle')}</div>
+              <p className="text-xs text-ink-muted dark:text-slate-400 leading-relaxed max-w-xs mx-auto">
                 {t('search.idleBody')}
               </p>
             </div>
           ) : searchResult.items.length === 0 ? (
-            <div className="rounded-3xl bg-canvas border border-hairline p-6 text-center space-y-2 my-2">
-              <div className="w-12 h-12 rounded-2xl bg-surface border border-hairline text-ink-soft mx-auto flex items-center justify-center">
+            <div className="rounded-3xl bg-canvas dark:bg-slate-800/60 border border-hairline dark:border-slate-800 p-6 text-center space-y-2 my-2">
+              <div className="w-12 h-12 rounded-2xl bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-700 text-ink-soft dark:text-slate-400 mx-auto flex items-center justify-center">
                 <Sparkles className="w-5 h-5" />
               </div>
-              <div className="text-sm font-extrabold text-ink">{t('search.noResultsTitle')}</div>
-              <p className="text-xs text-ink-muted leading-relaxed max-w-xs mx-auto">
+              <div className="text-sm font-extrabold text-ink dark:text-slate-100">{t('search.noResultsTitle')}</div>
+              <p className="text-xs text-ink-muted dark:text-slate-400 leading-relaxed max-w-xs mx-auto">
                 {t('search.noResultsBody')}
               </p>
             </div>
           ) : (
             <>
-              <div className="flex items-center justify-between px-0.5 text-[11px] font-semibold text-ink-soft tabular-nums">
+              <div className="flex items-center justify-between px-0.5 text-[11px] font-semibold text-ink-soft dark:text-slate-400 tabular-nums">
                 <span>
                   {searchResult.items.length === 1
                     ? t('search.resultCountSingle')

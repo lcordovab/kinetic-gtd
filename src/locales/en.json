@@ -26,7 +26,9 @@
     "show": "Show",
     "hide": "Hide",
     "yes": "Yes",
-    "no": "No"
+    "no": "No",
+    "undo": "Undo",
+    "delete": "Delete"
   },
   "sync": {
     "synced": "Synced with Sheet",
@@ -78,7 +80,13 @@
     "coreGateSub": "Emergency pause unlocks Projects until 00:00 (Italy).",
     "coreGatePauseToggle": "Pause Core Gate for Today",
     "coreGatePausedState": "Paused today",
-    "coreGateActiveState": "Active"
+    "coreGateActiveState": "Active",
+    "appearance": "Appearance",
+    "themeSystem": "System",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "switchToDarkAria": "Switch to Dark Mode",
+    "switchToLightAria": "Switch to Light Mode"
   },
   "brainPark": {
     "placeholder": "Quick Brain Park capture…",
@@ -105,7 +113,13 @@
     "timeHoursAgo": "{{n}}h ago",
     "timeYesterday": "Yesterday",
     "timeDaysAgo": "{{n}}d ago",
-    "timeUnknown": "Parked"
+    "timeUnknown": "Parked",
+    "editAria": "Edit parked thought",
+    "deleteAria": "Delete parked thought",
+    "editPlaceholder": "Update your parked thought…",
+    "updatedToast": "Brain Park note updated",
+    "deletedToast": "Removed from Brain Park",
+    "restoredToast": "Restored to Brain Park"
   },
   "waiting": {
     "waitBtn": "Wait ({{count}})",
@@ -529,7 +543,10 @@
       "capture": "1-Month Capture",
       "deadline": "By Date"
     },
-    "careLoggedToast": "Daily care complete — Peace Protected (+1)"
+    "careLoggedToast": "Daily care complete — Peace Protected (+1)",
+    "decrementAria": "Decrease {{title}} by 1",
+    "incrementedToast": "Logged {{current}}/{{target}}",
+    "undoneToast": "Step undone (-1)"
   },
   "focus": {
     "title": "Focus & Calm",

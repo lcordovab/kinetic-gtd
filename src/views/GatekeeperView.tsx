@@ -26,6 +26,7 @@ import { copyText } from '../lib/clipboard';
 interface GatekeeperViewProps {
   snapshot: KineticSnapshot;
   coreGate: CoreGateEvaluation;
+  isDark?: boolean;
   onGoToCore: () => void;
   onSimplifyProject: (project: ProjectItem, taskId: string) => void;
   onActivateProject: (projectCode: string, deactivateCode?: string) => void;
@@ -35,6 +36,7 @@ interface GatekeeperViewProps {
 export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
   snapshot,
   coreGate,
+  isDark = false,
   onGoToCore,
   onSimplifyProject,
   onActivateProject,
@@ -112,37 +114,39 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-xl font-extrabold text-ink tracking-tight">{t('gatekeeper.title')}</h1>
-        <p className="text-xs text-ink-muted">{t('gatekeeper.subtitle')}</p>
+        <h1 className="text-xl font-extrabold text-ink dark:text-slate-100 tracking-tight">
+          {t('gatekeeper.title')}
+        </h1>
+        <p className="text-xs text-ink-muted dark:text-slate-400">{t('gatekeeper.subtitle')}</p>
       </div>
 
       {/* Firm Core Gate Lock Panel */}
       {!coreGate.unlocked && (
-        <section className="rounded-3xl bg-amberwarm-bg border border-amberwarm-border p-4 space-y-3 shadow-sm">
+        <section className="rounded-3xl bg-amberwarm-bg dark:bg-amber-950/45 border border-amberwarm-border dark:border-amber-800/60 p-4 space-y-3 shadow-sm">
           <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-2 text-amberwarm-text min-w-0">
+            <div className="flex items-center gap-2 text-amberwarm-text dark:text-amber-300 min-w-0">
               <Lock className="w-4 h-4 shrink-0" />
               <h2 className="text-sm font-extrabold leading-snug">
                 {t('coreGate.gatekeeperLockedTitle')}
               </h2>
             </div>
-            <span className="px-2 py-0.5 rounded-full bg-surface border border-amberwarm-border text-amberwarm-text text-[10px] font-bold shrink-0">
+            <span className="px-2 py-0.5 rounded-full bg-surface dark:bg-slate-900 border border-amberwarm-border dark:border-amber-800/60 text-amberwarm-text dark:text-amber-300 text-[10px] font-bold shrink-0">
               {windowLabel}
             </span>
           </div>
-          <p className="text-xs text-amberwarm-text/90 leading-relaxed">
+          <p className="text-xs text-amberwarm-text/90 dark:text-amber-200/85 leading-relaxed">
             {t('coreGate.gatekeeperLockedBody', { window: windowLabel })}
           </p>
           <ul className="space-y-1.5">
             {coreGate.missingItems.map((req) => (
               <li
                 key={req.item.id}
-                className="flex items-center justify-between gap-2 rounded-2xl bg-surface/90 border border-amberwarm-border/70 px-3 py-2 text-xs"
+                className="flex items-center justify-between gap-2 rounded-2xl bg-surface/90 dark:bg-slate-900/90 border border-amberwarm-border/70 dark:border-amber-800/50 px-3 py-2 text-xs"
               >
-                <span className="font-bold text-ink truncate">
+                <span className="font-bold text-ink dark:text-slate-100 truncate">
                   {getAutopilotTitle(req.item, lang)}
                 </span>
-                <span className="px-2 py-0.5 rounded-full bg-amberwarm-bg border border-amberwarm-border text-amberwarm-text text-[10px] font-extrabold tabular-nums shrink-0">
+                <span className="px-2 py-0.5 rounded-full bg-amberwarm-bg dark:bg-amber-950/60 border border-amberwarm-border dark:border-amber-800/60 text-amberwarm-text dark:text-amber-300 text-[10px] font-extrabold tabular-nums shrink-0">
                   {req.current}/{req.required}
                 </span>
               </li>
@@ -151,7 +155,7 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
           <button
             type="button"
             onClick={onGoToCore}
-            className="w-full min-h-[46px] rounded-2xl bg-accent hover:bg-accent-hover text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm"
+            className="w-full min-h-[46px] rounded-2xl bg-accent hover:bg-accent-hover dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm"
           >
             <span>{t('coreGate.goToCoreBtn')}</span>
           </button>
@@ -159,17 +163,17 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
       )}
 
       {/* 3-Project Cap Bar */}
-      <section className="rounded-3xl bg-surface border border-hairline shadow-sm p-4 space-y-2.5">
+      <section className="rounded-3xl bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-800 shadow-sm p-4 space-y-2.5">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-xs font-extrabold text-ink">
-            <Shield className="w-4 h-4 text-accent" />
+          <div className="flex items-center gap-2 text-xs font-extrabold text-ink dark:text-slate-100">
+            <Shield className="w-4 h-4 text-accent dark:text-teal-400" />
             <span>{t('gatekeeper.capLabel')}</span>
           </div>
           <span
             className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
               activeProjects.length <= projectCap
-                ? 'bg-sage-bg border-sage-border text-sage-text'
-                : 'bg-amberwarm-bg border-amberwarm-border text-amberwarm-text'
+                ? 'bg-sage-bg border-sage-border text-sage-text dark:bg-emerald-950/50 dark:border-emerald-800/60 dark:text-emerald-300'
+                : 'bg-amberwarm-bg border-amberwarm-border text-amberwarm-text dark:bg-amber-950/50 dark:border-amber-800/60 dark:text-amber-300'
             }`}
           >
             {t('gatekeeper.capStatus', { active: activeProjects.length, cap: projectCap })}
@@ -181,7 +185,7 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
             <div
               key={i}
               className={`h-2.5 rounded-full ${
-                i < activeProjects.length ? 'bg-accent' : 'bg-hairline'
+                i < activeProjects.length ? 'bg-accent dark:bg-teal-500' : 'bg-hairline dark:bg-slate-800'
               }`}
             />
           ))}
@@ -190,7 +194,7 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
 
       {/* Active Projects */}
       <section className="space-y-2.5">
-        <h2 className="text-xs font-bold uppercase tracking-wide text-ink-muted px-1">
+        <h2 className="text-xs font-bold uppercase tracking-wide text-ink-muted dark:text-slate-400 px-1">
           {t('gatekeeper.activeSection')}
         </h2>
         {activeProjects.map((proj) => {
@@ -200,42 +204,44 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
           return (
             <div
               key={proj.code}
-              className="rounded-3xl bg-surface border border-sage-border shadow-sm p-4 space-y-2.5"
+              className="rounded-3xl bg-surface dark:bg-slate-900 border border-sage-border dark:border-emerald-800/60 shadow-sm p-4 space-y-2.5"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-[10px] font-bold uppercase tracking-wide text-sage-text">
+                  <div className="text-[10px] font-bold uppercase tracking-wide text-sage-text dark:text-emerald-400">
                     {proj.domain} · {proj.code}
                   </div>
-                  <h3 className="text-sm font-extrabold text-ink leading-snug">
+                  <h3 className="text-sm font-extrabold text-ink dark:text-slate-100 leading-snug">
                     {getProjectTitle(proj, lang)}
                   </h3>
                 </div>
               </div>
-              <p className="text-xs text-ink-muted leading-relaxed">
-                <span className="font-bold text-ink">{t('gatekeeper.outcomeLabel')}: </span>
+              <p className="text-xs text-ink-muted dark:text-slate-400 leading-relaxed">
+                <span className="font-bold text-ink dark:text-slate-200">
+                  {t('gatekeeper.outcomeLabel')}:{' '}
+                </span>
                 {getProjectOutcome(proj, lang)}
               </p>
-              <div className="rounded-2xl bg-canvas border border-hairline p-2.5 text-xs">
-                <div className="text-[10px] font-bold text-ink-soft uppercase">
+              <div className="rounded-2xl bg-canvas dark:bg-slate-800/65 border border-hairline dark:border-slate-700 p-2.5 text-xs">
+                <div className="text-[10px] font-bold text-ink-soft dark:text-slate-400 uppercase">
                   {t('gatekeeper.nextStepLabel')}
                 </div>
-                <div className="font-semibold text-ink mt-0.5">
+                <div className="font-semibold text-ink dark:text-slate-100 mt-0.5">
                   {linkedTask
                     ? getTaskTitle(linkedTask, lang)
                     : getProjectNextAction(proj, lang) || t('gatekeeper.noNextStep')}
                 </div>
               </div>
               {confirmSimplifyCode === proj.code ? (
-                <div className="rounded-2xl bg-tealsoft-bg border border-tealsoft-border p-3 space-y-2">
-                  <p className="text-[11px] font-bold text-tealsoft-text leading-snug">
+                <div className="rounded-2xl bg-tealsoft-bg dark:bg-teal-950/50 border border-tealsoft-border dark:border-teal-800/60 p-3 space-y-2">
+                  <p className="text-[11px] font-bold text-tealsoft-text dark:text-teal-200 leading-snug">
                     {t('gatekeeper.simplifyConfirmPrompt')}
                   </p>
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
                       onClick={() => setConfirmSimplifyCode(null)}
-                      className="min-h-[40px] rounded-xl bg-surface border border-hairline text-xs font-semibold text-ink-muted"
+                      className="min-h-[40px] rounded-xl bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-700 text-xs font-semibold text-ink-muted dark:text-slate-300"
                     >
                       {t('common.cancel')}
                     </button>
@@ -246,7 +252,7 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
                         setConfirmSimplifyCode(null);
                         onToast(t('gatekeeper.simplifyDone'));
                       }}
-                      className="min-h-[40px] rounded-xl bg-accent text-white text-xs font-bold flex items-center justify-center gap-1"
+                      className="min-h-[40px] rounded-xl bg-accent dark:bg-teal-600 text-white text-xs font-bold flex items-center justify-center gap-1"
                     >
                       <Minimize2 className="w-3.5 h-3.5 shrink-0" />
                       <span>{t('gatekeeper.simplifyConfirmBtn')}</span>
@@ -257,7 +263,7 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setConfirmSimplifyCode(proj.code)}
-                  className="w-full min-h-[44px] rounded-2xl bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text text-xs font-bold flex items-center justify-center gap-1.5"
+                  className="w-full min-h-[44px] rounded-2xl bg-tealsoft-bg dark:bg-teal-950/50 border border-tealsoft-border dark:border-teal-800/60 text-tealsoft-text dark:text-teal-300 text-xs font-bold flex items-center justify-center gap-1.5"
                 >
                   <Minimize2 className="w-4 h-4" />
                   {t('gatekeeper.simplifyBtn')}
@@ -271,20 +277,22 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
       {/* Parked Projects */}
       {parkedProjects.length > 0 && (
         <section className="space-y-2.5">
-          <h2 className="text-xs font-bold uppercase tracking-wide text-ink-muted px-1">
+          <h2 className="text-xs font-bold uppercase tracking-wide text-ink-muted dark:text-slate-400 px-1">
             {t('gatekeeper.parkedSection')}
           </h2>
           {parkedProjects.map((proj) => (
             <div
               key={proj.code}
-              className="rounded-3xl bg-surface border border-hairline p-4 flex items-start justify-between gap-3"
+              className="rounded-3xl bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-800 p-4 flex items-start justify-between gap-3"
             >
               <div className="min-w-0 flex-1">
-                <div className="text-[10px] font-bold text-ink-soft uppercase">
+                <div className="text-[10px] font-bold text-ink-soft dark:text-slate-400 uppercase">
                   {proj.domain} · {proj.code}
                 </div>
-                <div className="text-sm font-bold text-ink">{getProjectTitle(proj, lang)}</div>
-                <p className="text-xs text-ink-muted mt-0.5 leading-snug">
+                <div className="text-sm font-bold text-ink dark:text-slate-100">
+                  {getProjectTitle(proj, lang)}
+                </div>
+                <p className="text-xs text-ink-muted dark:text-slate-400 mt-0.5 leading-snug">
                   {getProjectOutcome(proj, lang)}
                 </p>
               </div>
@@ -294,8 +302,8 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
                 onClick={() => handleActivateClick(proj)}
                 className={`min-h-[44px] px-3 rounded-xl border text-xs font-bold shrink-0 inline-flex items-center gap-1 ${
                   coreGate.unlocked
-                    ? 'bg-canvas border-hairline text-accent'
-                    : 'bg-canvas border-hairline text-ink-soft opacity-60 cursor-not-allowed'
+                    ? 'bg-canvas dark:bg-slate-800 border-hairline dark:border-slate-700 text-accent dark:text-teal-400'
+                    : 'bg-canvas dark:bg-slate-800 border-hairline dark:border-slate-700 text-ink-soft dark:text-slate-500 opacity-60 cursor-not-allowed'
                 }`}
               >
                 {!coreGate.unlocked && <Lock className="w-3.5 h-3.5 shrink-0" />}
@@ -309,18 +317,18 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
       {/* Simplified Projects */}
       {simplifiedProjects.length > 0 && (
         <section className="space-y-2">
-          <h2 className="text-xs font-bold uppercase tracking-wide text-ink-muted px-1">
+          <h2 className="text-xs font-bold uppercase tracking-wide text-ink-muted dark:text-slate-400 px-1">
             {t('gatekeeper.simplifiedSection')}
           </h2>
           {simplifiedProjects.map((proj) => (
             <div
               key={proj.code}
-              className="rounded-2xl bg-tealsoft-bg/60 border border-tealsoft-border p-3.5"
+              className="rounded-2xl bg-tealsoft-bg/60 dark:bg-teal-950/40 border border-tealsoft-border dark:border-teal-800/60 p-3.5"
             >
-              <div className="text-xs font-bold text-tealsoft-text">
+              <div className="text-xs font-bold text-tealsoft-text dark:text-teal-200">
                 {getProjectTitle(proj, lang)}
               </div>
-              <div className="text-[11px] text-tealsoft-text/85 mt-0.5">
+              <div className="text-[11px] text-tealsoft-text/85 dark:text-teal-300/80 mt-0.5">
                 {getProjectNextAction(proj, lang) || proj.scratchpad_notes}
               </div>
             </div>
@@ -331,7 +339,7 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
       {/* Graduated / Running on Autopilot Projects (outside 3-Project Cap) */}
       {autopilotProjects.length > 0 && (
         <section className="space-y-2">
-          <h2 className="text-xs font-bold uppercase tracking-wide text-ink-muted px-1">
+          <h2 className="text-xs font-bold uppercase tracking-wide text-ink-muted dark:text-slate-400 px-1">
             {t('gatekeeper.autopilotSection')}
           </h2>
           {autopilotProjects.map((proj) => {
@@ -342,18 +350,22 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
             return (
               <div
                 key={proj.code}
-                className="rounded-2xl bg-sage-bg/50 border border-sage-border p-3.5 flex items-start justify-between gap-2.5"
+                className="rounded-2xl bg-sage-bg/50 dark:bg-emerald-950/35 border border-sage-border dark:border-emerald-800/60 p-3.5 flex items-start justify-between gap-2.5"
               >
                 <div className="min-w-0 flex-1">
-                  <div className="text-[10px] font-bold text-sage-text uppercase">
+                  <div className="text-[10px] font-bold text-sage-text dark:text-emerald-400 uppercase">
                     {proj.domain} · {proj.code}
                   </div>
-                  <div className="text-xs font-bold text-ink">{getProjectTitle(proj, lang)}</div>
+                  <div className="text-xs font-bold text-ink dark:text-slate-100">
+                    {getProjectTitle(proj, lang)}
+                  </div>
                   {sub && (
-                    <div className="text-[11px] text-ink-muted mt-0.5 leading-snug">{sub}</div>
+                    <div className="text-[11px] text-ink-muted dark:text-slate-400 mt-0.5 leading-snug">
+                      {sub}
+                    </div>
                   )}
                 </div>
-                <span className="shrink-0 px-2 py-0.5 rounded-full bg-surface border border-sage-border text-sage-text text-[10px] font-bold">
+                <span className="shrink-0 px-2 py-0.5 rounded-full bg-surface dark:bg-slate-900 border border-sage-border dark:border-emerald-800/60 text-sage-text dark:text-emerald-300 text-[10px] font-bold">
                   {t('wellnessBreakdown.autopilotProjectBadge')}
                 </span>
               </div>
@@ -363,20 +375,24 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
       )}
 
       {/* 30% Capacity Guard */}
-      <section className="rounded-3xl bg-surface border border-hairline shadow-sm p-4 space-y-2.5">
+      <section className="rounded-3xl bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-800 shadow-sm p-4 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-xs font-extrabold text-ink">{t('gatekeeper.capacityTitle')}</h2>
-          <span className="text-[11px] font-bold text-ink-muted tabular-nums">
+          <h2 className="text-xs font-extrabold text-ink dark:text-slate-100">
+            {t('gatekeeper.capacityTitle')}
+          </h2>
+          <span className="text-[11px] font-bold text-ink-muted dark:text-slate-400 tabular-nums">
             {t('gatekeeper.capacityTarget', { pct: capacityCapPct })}
           </span>
         </div>
-        <div className="w-full h-3 rounded-full bg-hairline overflow-hidden relative">
+        <div className="w-full h-3 rounded-full bg-hairline dark:bg-slate-800 overflow-hidden relative">
           <div
-            className={`h-full transition-all ${overCap ? 'bg-amberwarm-text' : 'bg-accent'}`}
+            className={`h-full transition-all ${
+              overCap ? 'bg-amberwarm-text dark:bg-amber-500' : 'bg-accent dark:bg-teal-500'
+            }`}
             style={{ width: `${Math.min(100, currentLoadPct)}%` }}
           />
           <div
-            className="absolute top-0 bottom-0 w-0.5 bg-ink"
+            className="absolute top-0 bottom-0 w-0.5 bg-ink dark:bg-slate-200"
             style={{ left: `${capacityCapPct}%` }}
           />
         </div>
@@ -389,19 +405,27 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
           onChange={(e) => setCurrentLoadPct(Number(e.target.value))}
           className="w-full energy-slider"
           style={{
-            background: `linear-gradient(to right, ${overCap ? '#8C4F0B' : '#1D6B62'} 0%, ${overCap ? '#8C4F0B' : '#1D6B62'} ${(currentLoadPct / 80) * 100}%, #E8E5DF ${(currentLoadPct / 80) * 100}%, #E8E5DF 100%)`,
+            background: `linear-gradient(to right, ${
+              overCap ? (isDark ? '#F59E0B' : '#8C4F0B') : isDark ? '#14B8A6' : '#1D6B62'
+            } 0%, ${
+              overCap ? (isDark ? '#F59E0B' : '#8C4F0B') : isDark ? '#14B8A6' : '#1D6B62'
+            } ${(currentLoadPct / 80) * 100}%, ${isDark ? '#1E293B' : '#E8E5DF'} ${(currentLoadPct / 80) * 100}%, ${isDark ? '#1E293B' : '#E8E5DF'} 100%)`,
           }}
         />
-        <div className={`text-xs font-semibold ${overCap ? 'text-amberwarm-text' : 'text-sage-text'}`}>
+        <div
+          className={`text-xs font-semibold ${
+            overCap ? 'text-amberwarm-text dark:text-amber-300' : 'text-sage-text dark:text-emerald-300'
+          }`}
+        >
           {t('gatekeeper.capacityCurrent', { pct: currentLoadPct })} ·{' '}
           {overCap ? t('gatekeeper.capacityWarn', { pct: capacityCapPct }) : t('gatekeeper.capacitySafe')}
         </div>
       </section>
 
       {/* 10-80-10 Delegation Validator */}
-      <section className="rounded-3xl bg-surface border border-hairline shadow-sm p-4 space-y-2.5">
-        <div className="flex items-center gap-2 text-xs font-extrabold text-ink">
-          <Users className="w-4 h-4 text-accent" />
+      <section className="rounded-3xl bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-800 shadow-sm p-4 space-y-2.5">
+        <div className="flex items-center gap-2 text-xs font-extrabold text-ink dark:text-slate-100">
+          <Users className="w-4 h-4 text-accent dark:text-teal-400" />
           <span>{t('gatekeeper.delegationTitle')}</span>
         </div>
         {[
@@ -420,21 +444,27 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
                 setDelChecks(next);
               }}
               className={`w-full text-left rounded-2xl p-3 border flex items-start gap-2.5 transition-colors ${
-                checked ? 'bg-sage-bg border-sage-border' : 'bg-canvas border-hairline'
+                checked
+                  ? 'bg-sage-bg border-sage-border dark:bg-emerald-950/45 dark:border-emerald-800/60'
+                  : 'bg-canvas border-hairline dark:bg-slate-800/60 dark:border-slate-700'
               }`}
             >
               <span
                 className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 mt-0.5 border ${
                   checked
-                    ? 'bg-accent border-accent text-white'
-                    : 'bg-surface border-hairline text-transparent'
+                    ? 'bg-accent border-accent dark:bg-teal-600 dark:border-teal-500 text-white'
+                    : 'bg-surface border-hairline dark:bg-slate-900 dark:border-slate-600 text-transparent'
                 }`}
               >
                 <Check className="w-3.5 h-3.5" />
               </span>
               <span className="min-w-0">
-                <span className="block text-xs font-bold text-ink">{t(step.titleKey)}</span>
-                <span className="block text-[11px] text-ink-muted">{t(step.descKey)}</span>
+                <span className="block text-xs font-bold text-ink dark:text-slate-100">
+                  {t(step.titleKey)}
+                </span>
+                <span className="block text-[11px] text-ink-muted dark:text-slate-400">
+                  {t(step.descKey)}
+                </span>
               </span>
             </button>
           );
@@ -442,9 +472,9 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
       </section>
 
       {/* "Yes, If..." Script Synthesizer */}
-      <section className="rounded-3xl bg-surface border border-hairline shadow-sm p-4 space-y-3">
-        <div className="flex items-center gap-2 text-xs font-extrabold text-ink">
-          <MessageSquare className="w-4 h-4 text-accent" />
+      <section className="rounded-3xl bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-800 shadow-sm p-4 space-y-3">
+        <div className="flex items-center gap-2 text-xs font-extrabold text-ink dark:text-slate-100">
+          <MessageSquare className="w-4 h-4 text-accent dark:text-teal-400" />
           <span>{t('gatekeeper.scriptTitle')}</span>
         </div>
         <div className="space-y-2">
@@ -454,7 +484,7 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
             onChange={(e) => setReqText(e.target.value)}
             placeholder={t('gatekeeper.scriptRequestPlaceholder')}
             aria-label={t('gatekeeper.scriptRequestLabel')}
-            className="w-full min-h-[44px] px-3 rounded-2xl border border-hairline bg-canvas text-xs text-ink"
+            className="w-full min-h-[44px] px-3 rounded-2xl border border-hairline dark:border-slate-700 bg-canvas dark:bg-slate-800 text-xs text-ink dark:text-slate-100 placeholder:text-ink-soft dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-accent/25 dark:focus:ring-teal-500/30"
           />
           <input
             type="text"
@@ -462,7 +492,7 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
             onChange={(e) => setTradeText(e.target.value)}
             placeholder={t('gatekeeper.scriptTradeoffPlaceholder')}
             aria-label={t('gatekeeper.scriptTradeoffLabel')}
-            className="w-full min-h-[44px] px-3 rounded-2xl border border-hairline bg-canvas text-xs text-ink"
+            className="w-full min-h-[44px] px-3 rounded-2xl border border-hairline dark:border-slate-700 bg-canvas dark:bg-slate-800 text-xs text-ink dark:text-slate-100 placeholder:text-ink-soft dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-accent/25 dark:focus:ring-teal-500/30"
           />
           <div className="grid grid-cols-3 gap-1.5">
             {(['warm', 'direct', 'exec'] as const).map((tn) => (
@@ -472,8 +502,8 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
                 onClick={() => setTone(tn)}
                 className={`min-h-[44px] rounded-xl text-xs font-bold border ${
                   tone === tn
-                    ? 'bg-accent text-white border-accent'
-                    : 'bg-canvas border-hairline text-ink-muted'
+                    ? 'bg-accent dark:bg-teal-600 text-white border-accent dark:border-teal-500'
+                    : 'bg-canvas dark:bg-slate-800 border-hairline dark:border-slate-700 text-ink-muted dark:text-slate-300'
                 }`}
               >
                 {tn === 'warm'
@@ -485,13 +515,13 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
             ))}
           </div>
         </div>
-        <div className="rounded-2xl bg-canvas border border-hairline p-3 text-xs text-ink leading-relaxed">
+        <div className="rounded-2xl bg-canvas dark:bg-slate-800/70 border border-hairline dark:border-slate-700 p-3 text-xs text-ink dark:text-slate-200 leading-relaxed">
           {generatedScript}
         </div>
         <button
           type="button"
           onClick={handleCopyScript}
-          className="w-full min-h-[44px] rounded-2xl bg-tealsoft-bg border border-tealsoft-border text-tealsoft-text text-xs font-bold flex items-center justify-center gap-1.5"
+          className="w-full min-h-[44px] rounded-2xl bg-tealsoft-bg dark:bg-teal-950/50 border border-tealsoft-border dark:border-teal-800/60 text-tealsoft-text dark:text-teal-300 text-xs font-bold flex items-center justify-center gap-1.5"
         >
           <Copy className="w-4 h-4" />
           {t('common.copy')}
@@ -500,23 +530,23 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
 
       {/* Trade-Off Modal */}
       {swapTarget && (
-        <div className="fixed inset-0 z-50 bg-ink/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-3">
-          <div className="w-full max-w-md bg-surface border border-hairline rounded-3xl p-5 shadow-xl space-y-4">
+        <div className="fixed inset-0 z-50 bg-ink/45 dark:bg-black/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-3">
+          <div className="w-full max-w-md bg-surface dark:bg-slate-900 border border-hairline dark:border-slate-800 rounded-3xl p-5 shadow-xl space-y-4">
             <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-2 text-ink">
-                <ArrowRightLeft className="w-5 h-5 text-amberwarm-text shrink-0" />
+              <div className="flex items-center gap-2 text-ink dark:text-slate-100">
+                <ArrowRightLeft className="w-5 h-5 text-amberwarm-text dark:text-amber-300 shrink-0" />
                 <h3 className="text-base font-extrabold">{t('gatekeeper.modalTitle')}</h3>
               </div>
               <button
                 type="button"
                 onClick={() => setSwapTarget(null)}
                 aria-label={t('common.close')}
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-ink-soft"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-ink-soft dark:text-slate-400 hover:bg-canvas dark:hover:bg-slate-800"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <p className="text-xs text-ink-muted leading-relaxed">
+            <p className="text-xs text-ink-muted dark:text-slate-400 leading-relaxed">
               {t('gatekeeper.modalBody', { target: getProjectTitle(swapTarget, lang) })}
             </p>
             <div className="space-y-2">
@@ -527,8 +557,8 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
                   onClick={() => setSelectedPause(ap.code)}
                   className={`w-full min-h-[48px] px-3 py-2 rounded-2xl border text-left text-xs font-bold transition-colors ${
                     selectedPause === ap.code
-                      ? 'bg-amberwarm-bg border-amberwarm-border text-amberwarm-text'
-                      : 'bg-canvas border-hairline text-ink'
+                      ? 'bg-amberwarm-bg border-amberwarm-border text-amberwarm-text dark:bg-amber-950/55 dark:border-amber-700 dark:text-amber-300'
+                      : 'bg-canvas dark:bg-slate-800 border-hairline dark:border-slate-700 text-ink dark:text-slate-100'
                   }`}
                 >
                   {getProjectTitle(ap, lang)}
@@ -539,14 +569,14 @@ export const GatekeeperView: React.FC<GatekeeperViewProps> = ({
               <button
                 type="button"
                 onClick={() => setSwapTarget(null)}
-                className="min-h-[46px] rounded-2xl bg-canvas border border-hairline text-xs font-semibold text-ink-muted"
+                className="min-h-[46px] rounded-2xl bg-canvas dark:bg-slate-800 border border-hairline dark:border-slate-700 text-xs font-semibold text-ink-muted dark:text-slate-300"
               >
                 {t('common.cancel')}
               </button>
               <button
                 type="button"
                 onClick={confirmSwap}
-                className="min-h-[46px] rounded-2xl bg-accent text-white text-xs font-bold"
+                className="min-h-[46px] rounded-2xl bg-accent dark:bg-teal-600 text-white text-xs font-bold"
               >
                 {t('gatekeeper.modalConfirm')}
               </button>

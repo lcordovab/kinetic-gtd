@@ -947,8 +947,8 @@ export function createDemoSnapshot(): KineticSnapshot {
       },
     ],
     brainPark: [
-      { timestamp: plusDays(0), raw_text: 'Look up acoustic live concerts for next spring', lang_detected: 'EN', status: 'PARKED' },
-      { timestamp: plusDays(-1), raw_text: 'Practice acoustic chords once wrists feel rested', lang_detected: 'EN', status: 'PARKED' },
+      { id: 'demo_bp_1', timestamp: plusDays(0), raw_text: 'Look up acoustic live concerts for next spring', lang_detected: 'EN', status: 'PARKED' },
+      { id: 'demo_bp_2', timestamp: plusDays(-1), raw_text: 'Practice acoustic chords once wrists feel rested', lang_detected: 'EN', status: 'PARKED' },
     ],
     configRadar: [
       { key: 'active_lang', value: 'EN', description: 'Active UI language' },

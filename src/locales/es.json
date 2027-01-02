@@ -26,7 +26,9 @@
     "show": "Mostrar",
     "hide": "Ocultar",
     "yes": "Sí",
-    "no": "No"
+    "no": "No",
+    "undo": "Deshacer",
+    "delete": "Eliminar"
   },
   "sync": {
     "synced": "Sincronizado con Hoja",
@@ -78,7 +80,13 @@
     "coreGateSub": "La pausa de emergencia desbloquea Proyectos hasta las 00:00 (Italia).",
     "coreGatePauseToggle": "Pausar Bloqueo Núcleo por hoy",
     "coreGatePausedState": "En pausa hoy",
-    "coreGateActiveState": "Activo"
+    "coreGateActiveState": "Activo",
+    "appearance": "Apariencia",
+    "themeSystem": "Sistema",
+    "themeLight": "Claro",
+    "themeDark": "Oscuro",
+    "switchToDarkAria": "Cambiar a modo oscuro",
+    "switchToLightAria": "Cambiar a modo claro"
   },
   "brainPark": {
     "placeholder": "Captura rápida Brain Park…",
@@ -105,7 +113,13 @@
     "timeHoursAgo": "hace {{n}}h",
     "timeYesterday": "Ayer",
     "timeDaysAgo": "hace {{n}}d",
-    "timeUnknown": "Guardado"
+    "timeUnknown": "Guardado",
+    "editAria": "Editar pensamiento guardado",
+    "deleteAria": "Eliminar pensamiento guardado",
+    "editPlaceholder": "Actualiza tu pensamiento guardado…",
+    "updatedToast": "Nota de Brain Park actualizada",
+    "deletedToast": "Eliminada de Brain Park",
+    "restoredToast": "Restaurada en Brain Park"
   },
   "waiting": {
     "waitBtn": "Espera ({{count}})",
@@ -529,7 +543,10 @@
       "capture": "Captura 1 mes",
       "deadline": "Por fecha"
     },
-    "careLoggedToast": "Cuidado diario cumplido — Paz Protegida (+1)"
+    "careLoggedToast": "Cuidado diario cumplido — Paz Protegida (+1)",
+    "decrementAria": "Reducir {{title}} en 1",
+    "incrementedToast": "Registrado {{current}}/{{target}}",
+    "undoneToast": "Paso deshecho (-1)"
   },
   "focus": {
     "title": "Enfoque y Calma",

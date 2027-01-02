@@ -218,13 +218,68 @@ export function normalizeBrainParkList(rows: unknown): BrainParkItem[] {
   const normalized: BrainParkItem[] = rows
     .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === 'object'))
     .filter((r) => String(r.raw_text ?? '').trim() !== '')
-    .map((r) => ({
-      timestamp: String(r.timestamp ?? ''),
-      raw_text: String(r.raw_text ?? '').trim(),
-      lang_detected: normalizeLang(r.lang_detected),
-      status: normalizeBrainParkStatus(r.status),
-    }));
+    .map((r) => {
+      const id = cleanStr(r.id) || undefined;
+      return {
+        ...(id ? { id } : {}),
+        timestamp: String(r.timestamp ?? ''),
+        raw_text: String(r.raw_text ?? '').trim(),
+        lang_detected: normalizeLang(r.lang_detected),
+        status: normalizeBrainParkStatus(r.status),
+      };
+    });
   return sortBrainParkNewestFirst(normalized);
+}
+
+export function generateBrainParkId(nowMs: number = Date.now()): string {
+  return `bp_${nowMs}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export function matchesBrainParkItem(
+  candidate: BrainParkItem,
+  target: Pick<BrainParkItem, 'id' | 'timestamp' | 'raw_text'>,
+): boolean {
+  const candId = cleanStr(candidate.id);
+  const targId = cleanStr(target.id);
+  if (candId && targId) {
+    return candId === targId;
+  }
+  return (
+    cleanStr(candidate.timestamp) === cleanStr(target.timestamp) &&
+    cleanStr(candidate.raw_text) === cleanStr(target.raw_text)
+  );
+}
+
+export function updateBrainParkItemInList(
+  items: BrainParkItem[],
+  target: Pick<BrainParkItem, 'id' | 'timestamp' | 'raw_text'>,
+  patch: { raw_text?: string; status?: 'PARKED' | 'DISCARD' },
+): BrainParkItem[] {
+  let updated = false;
+  const next = (items ?? []).map((item) => {
+    if (updated || !matchesBrainParkItem(item, target)) return item;
+    updated = true;
+    const trimmedText = patch.raw_text !== undefined ? patch.raw_text.trim() : undefined;
+    return {
+      ...item,
+      ...(trimmedText ? { raw_text: trimmedText } : {}),
+      ...(patch.status !== undefined ? { status: normalizeBrainParkStatus(patch.status) } : {}),
+    };
+  });
+  return sortBrainParkNewestFirst(next);
+}
+
+export function buildUpdateBrainParkPayload(
+  target: Pick<BrainParkItem, 'id' | 'timestamp' | 'raw_text'>,
+  patch: { raw_text?: string; status?: 'PARKED' | 'DISCARD' },
+): Record<string, unknown> {
+  return {
+    ...(target.id ? { id: target.id } : {}),
+    timestamp: target.timestamp,
+    prev_raw_text: target.raw_text,
+    ...(patch.raw_text !== undefined ? { raw_text: patch.raw_text.trim() } : {}),
+    ...(patch.status !== undefined ? { status: patch.status } : {}),
+  };
 }
 
 export function getActiveBrainParkItems(items: BrainParkItem[]): BrainParkItem[] {
@@ -1133,6 +1188,56 @@ export function computeDueAutopilotCompletion(
   };
 }
 
+export function clampAutopilotStep(
+  currentStatusValue: string,
+  delta: number,
+  targetValue?: string,
+): number {
+  const current = parseAutopilotCounter(currentStatusValue) ?? 0;
+  if (delta < 0) {
+    return Math.max(0, current + delta);
+  }
+  if (delta > 0) {
+    const target = targetValue !== undefined ? parseAutopilotCounter(targetValue) : null;
+    if (target !== null && target > 0) {
+      return Math.min(target, current + delta);
+    }
+    return current + delta;
+  }
+  return Math.max(0, current);
+}
+
+export function shouldRevokeAutopilotWellnessLog(
+  item: AutopilotItem,
+  prevStatus: string,
+  nextStatus: string,
+): boolean {
+  return (
+    isDailyCareAutopilotItem(item) &&
+    isAutopilotTargetReached(prevStatus, item.target_value) &&
+    !isAutopilotTargetReached(nextStatus, item.target_value)
+  );
+}
+
+export function revokeAutopilotLogForDay(
+  log: WellnessLogItem[],
+  autopilotId: string,
+  romeDateKey: string,
+): { nextLog: WellnessLogItem[]; removed: boolean } {
+  const targetDay = getRomeDateKey(romeDateKey);
+  const normId = cleanStr(autopilotId).toLowerCase();
+  if (!targetDay || !normId) {
+    return { nextLog: log ?? [], removed: false };
+  }
+  const source = log ?? [];
+  const nextLog = source.filter((entry) => {
+    if (!isWellnessAutopilotEntry(entry)) return true;
+    if (getRomeDateKey(entry.date) !== targetDay) return true;
+    return cleanStr(entry.task_id).toLowerCase() !== normId;
+  });
+  return { nextLog, removed: nextLog.length < source.length };
+}
+
 export function buildUpdateAutopilotPayload(
   id: string,
   patch: AutopilotUpdatePatch,
@@ -1142,6 +1247,8 @@ export function buildUpdateAutopilotPayload(
     ...(patch.status_value !== undefined ? { status_value: patch.status_value } : {}),
     ...(patch.next_due_date !== undefined ? { next_due_date: patch.next_due_date } : {}),
     ...(patch.autopilot_status !== undefined ? { autopilot_status: patch.autopilot_status } : {}),
+    ...(patch.revoke_wellness_log ? { revoke_wellness_log: true } : {}),
+    ...(patch.revoke_date ? { revoke_date: patch.revoke_date } : {}),
   };
 }
 

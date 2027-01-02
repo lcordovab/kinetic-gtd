@@ -174,6 +174,8 @@ export interface AutopilotUpdatePatch {
   status_value?: string;
   next_due_date?: string;
   autopilot_status?: AutopilotStatus;
+  revoke_wellness_log?: boolean;
+  revoke_date?: string; // YYYY-MM-DD in Europe/Rome
 }
 
 export interface AutopilotItem {
@@ -231,6 +233,7 @@ export interface PriceWatchItem {
 export type BrainParkStatus = 'PARKED' | 'PROCESSED' | 'DISCARD';
 
 export interface BrainParkItem {
+  id?: string;
   timestamp: string;
   raw_text: string;
   lang_detected: Lang;
@@ -316,8 +319,11 @@ export interface CoreGateEvaluation {
   overriddenToday: boolean;
 }
 
+export type ThemeMode = 'system' | 'light' | 'dark';
+
 export interface LocalPrefs {
   activeLang: Lang;
+  themeMode: ThemeMode;
   rawEnergyPct: number;
   morningMode: 'RECOVERY' | 'ACTIVE_GYM';
   partnerBusyWeekend: boolean;
@@ -393,6 +399,7 @@ export type SheetActionType =
   | 'COMPLETE_TASK'
   | 'REOPEN_TASK'
   | 'ADD_BRAIN_PARK'
+  | 'UPDATE_BRAIN_PARK'
   | 'UPDATE_KIT'
   | 'MOVE_TO_WAIT'
   | 'NUDGE_WAITING'

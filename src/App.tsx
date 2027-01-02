@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { Moon } from 'lucide-react';
 import type {
   AutopilotItem,
+  BrainParkItem,
   CompletedHistoryItem,
   CompletedWindow,
   KineticSnapshot,
@@ -21,17 +22,22 @@ import type {
 } from './types/gtd';
 import { I18nProvider, useI18n } from './lib/i18n';
 import {
+  applyThemeToDocument,
   clearVaultDevice,
+  getNextQuickToggleTheme,
   getVaultCreds,
   loadLocalPrefs,
+  resolveEffectiveTheme,
   saveLocalPrefs,
   saveVaultCreds,
 } from './lib/vault';
 import {
   FOLLOWUP_WINDOW_MS,
   buildUpdateAutopilotPayload,
+  buildUpdateBrainParkPayload,
   buildDailyFairMeterSeries,
   buildUpsertDailyFairMeterPayload,
+  clampAutopilotStep,
   computeCoreFloorResets,
   computeDueAutopilotCompletion,
   computeTodayFairMeter,
@@ -41,6 +47,7 @@ import {
   extractTaskWaitingMetadata,
   fetchLiveSnapshot,
   flushQueue,
+  generateBrainParkId,
   getActionableWaitingCounts,
   getActiveBrainParkItems,
   getActiveWaitingItems,
@@ -59,13 +66,17 @@ import {
   loadQueue,
   loadSnapshotCache,
   normalizeSimplifyNote,
+  parseAutopilotCounter,
   postMutation,
   resolveWaitingType,
+  revokeAutopilotLogForDay,
   saveQueue,
   saveSnapshotCache,
   serializeKitJson,
   shouldDebounceWellnessLog,
+  shouldRevokeAutopilotWellnessLog,
   sortBrainParkNewestFirst,
+  updateBrainParkItemInList,
   upsertDailyFairMeterInLog,
 } from './lib/sheetsApi';
 import { createDemoSnapshot } from './data/demoData';
@@ -85,10 +96,18 @@ import { GatekeeperView } from './views/GatekeeperView';
 import { AutopilotView } from './views/AutopilotView';
 import { FocusCalmView } from './views/FocusCalmView';
 
+interface ToastState {
+  message: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}
+
 const CockpitShell: React.FC<{
   prefs: LocalPrefs;
+  isDark: boolean;
+  onToggleTheme: () => void;
   onUpdatePrefs: (patch: Partial<LocalPrefs>) => void;
-}> = ({ prefs, onUpdatePrefs }) => {
+}> = ({ prefs, isDark, onToggleTheme, onUpdatePrefs }) => {
   const { lang, t } = useI18n();
   const [creds, setCreds] = useState<VaultCredentials | null>(() => getVaultCreds());
   const [demoMode, setDemoMode] = useState(false);
@@ -114,8 +133,10 @@ const CockpitShell: React.FC<{
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [pinnedTaskId, setPinnedTaskId] = useState<string | null>(null);
   const [openKitTaskId, setOpenKitTaskId] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const snapshotRef = useRef<KineticSnapshot | null>(snapshot);
+  snapshotRef.current = snapshot;
   const recentWellnessLogRef = useRef<Map<string, number>>(new Map());
   const recentDailyLogKeysRef = useRef<Set<string>>(new Set());
   const lastRomeDayRef = useRef<string>(getRomeDateKey(Date.now()));
@@ -183,11 +204,33 @@ const CockpitShell: React.FC<{
     };
   }, [checkSolarDayRollover]);
 
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
-    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToast(null), 2400);
+  const dismissToast = useCallback(() => {
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setToast(null);
   }, []);
+
+  const showToast = useCallback(
+    (
+      msg: string,
+      options?: { actionLabel?: string; onAction?: () => void; durationMs?: number },
+    ) => {
+      setToast({
+        message: msg,
+        actionLabel: options?.actionLabel,
+        onAction: options?.onAction,
+      });
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+      const duration = options?.durationMs ?? 2400;
+      toastTimerRef.current = window.setTimeout(() => {
+        toastTimerRef.current = null;
+        setToast(null);
+      }, duration);
+    },
+    [],
+  );
 
   useEffect(() => {
     if ((!creds && !demoMode) || prefs.eveningBrakeEnabled) return;
@@ -431,15 +474,52 @@ const CockpitShell: React.FC<{
   const handleBrainPark = (rawText: string, detectedLang: Lang) => {
     const cleaned = rawText.trim();
     if (!cleaned) return;
+    const id = generateBrainParkId();
     const ts = new Date().toISOString();
     commitSnapshot((prev) => ({
       ...prev,
       brainPark: sortBrainParkNewestFirst([
-        { timestamp: ts, raw_text: cleaned, lang_detected: detectedLang, status: 'PARKED' },
+        { id, timestamp: ts, raw_text: cleaned, lang_detected: detectedLang, status: 'PARKED' },
         ...prev.brainPark,
       ]),
     }));
-    void mutate('ADD_BRAIN_PARK', { raw_text: cleaned, lang_detected: detectedLang });
+    void mutate('ADD_BRAIN_PARK', {
+      id,
+      timestamp: ts,
+      raw_text: cleaned,
+      lang_detected: detectedLang,
+    });
+  };
+
+  const handleEditBrainPark = (item: BrainParkItem, nextText: string) => {
+    const cleaned = nextText.trim();
+    if (!cleaned || cleaned === item.raw_text.trim()) return;
+    commitSnapshot((prev) => ({
+      ...prev,
+      brainPark: updateBrainParkItemInList(prev.brainPark, item, { raw_text: cleaned }),
+    }));
+    void mutate('UPDATE_BRAIN_PARK', buildUpdateBrainParkPayload(item, { raw_text: cleaned }));
+    showToast(t('brainPark.updatedToast'));
+  };
+
+  const handleDeleteBrainPark = (item: BrainParkItem) => {
+    commitSnapshot((prev) => ({
+      ...prev,
+      brainPark: updateBrainParkItemInList(prev.brainPark, item, { status: 'DISCARD' }),
+    }));
+    void mutate('UPDATE_BRAIN_PARK', buildUpdateBrainParkPayload(item, { status: 'DISCARD' }));
+    showToast(t('brainPark.deletedToast'), {
+      durationMs: 5000,
+      actionLabel: t('common.undo'),
+      onAction: () => {
+        commitSnapshot((prev) => ({
+          ...prev,
+          brainPark: updateBrainParkItemInList(prev.brainPark, item, { status: 'PARKED' }),
+        }));
+        void mutate('UPDATE_BRAIN_PARK', buildUpdateBrainParkPayload(item, { status: 'PARKED' }));
+        showToast(t('brainPark.restoredToast'));
+      },
+    });
   };
 
   const handleCompleteTask = (task: TaskItem) => {
@@ -871,26 +951,93 @@ const CockpitShell: React.FC<{
     });
   };
 
-  const handleUpdateAutopilot = (item: AutopilotItem, nextStatus: string) => {
-    commitSnapshot((prev) => ({
-      ...prev,
-      autopilot: prev.autopilot.map((a) =>
-        a.id === item.id ? { ...a, status_value: nextStatus } : a,
-      ),
-    }));
-    void mutate('UPDATE_AUTOPILOT', { id: item.id, status_value: nextStatus });
+  const handleUpdateAutopilot = (
+    item: AutopilotItem,
+    nextStatus: string,
+    options?: { fromUndo?: boolean },
+  ) => {
+    const latestItem =
+      snapshotRef.current?.autopilot.find((a) => a.id === item.id) ?? item;
+    const prevNum = parseAutopilotCounter(latestItem.status_value) ?? 0;
+    const nextNum = Math.max(0, parseAutopilotCounter(nextStatus) ?? 0);
+    const cleanNextStatus = String(nextNum);
+    const todayStr = getRomeDateKey(Date.now());
+    const apKey = `autopilot:${todayStr}::${latestItem.id.trim().toLowerCase()}`;
+    const shouldRevoke = shouldRevokeAutopilotWellnessLog(
+      latestItem,
+      latestItem.status_value,
+      cleanNextStatus,
+    );
 
-    if (isDailyCareAutopilotItem(item) && isAutopilotTargetReached(nextStatus, item.target_value)) {
-      const todayStr = getRomeDateKey(nowMs);
-      const apKey = `autopilot:${todayStr}::${item.id.trim().toLowerCase()}`;
+    commitSnapshot((prev) => {
+      const nextAutopilot = prev.autopilot.map((a) =>
+        a.id === latestItem.id ? { ...a, status_value: cleanNextStatus } : a,
+      );
+      const nextWellnessLog = shouldRevoke
+        ? revokeAutopilotLogForDay(prev.wellnessLog, latestItem.id, todayStr).nextLog
+        : prev.wellnessLog;
+      return {
+        ...prev,
+        autopilot: nextAutopilot,
+        wellnessLog: nextWellnessLog,
+      };
+    });
+
+    if (shouldRevoke) {
+      recentDailyLogKeysRef.current.delete(apKey);
+    }
+
+    void mutate(
+      'UPDATE_AUTOPILOT',
+      buildUpdateAutopilotPayload(latestItem.id, {
+        status_value: cleanNextStatus,
+        ...(shouldRevoke ? { revoke_wellness_log: true, revoke_date: todayStr } : {}),
+      }),
+    );
+
+    if (nextNum > prevNum) {
+      let loggedCare = false;
       if (
-        !recentDailyLogKeysRef.current.has(apKey) &&
-        !hasAutopilotLogForDay(snapshot?.wellnessLog ?? [], item.id, todayStr)
+        isDailyCareAutopilotItem(latestItem) &&
+        isAutopilotTargetReached(cleanNextStatus, latestItem.target_value)
       ) {
-        recentDailyLogKeysRef.current.add(apKey);
-        handleLogWellness('AUTOPILOT', 'Peace Protected', 1, getAutopilotTitle(item, 'EN'), item.id);
-        showToast(t('autopilot.careLoggedToast'));
+        if (
+          !recentDailyLogKeysRef.current.has(apKey) &&
+          !hasAutopilotLogForDay(snapshotRef.current?.wellnessLog ?? [], latestItem.id, todayStr)
+        ) {
+          recentDailyLogKeysRef.current.add(apKey);
+          handleLogWellness(
+            'AUTOPILOT',
+            'Peace Protected',
+            1,
+            getAutopilotTitle(latestItem, 'EN'),
+            latestItem.id,
+          );
+          loggedCare = true;
+        }
       }
+
+      const targetNum = Math.max(1, parseAutopilotCounter(latestItem.target_value) ?? 1);
+      showToast(
+        loggedCare
+          ? t('autopilot.careLoggedToast')
+          : t('autopilot.incrementedToast', { current: nextNum, target: targetNum }),
+        {
+          durationMs: 5000,
+          actionLabel: t('common.undo'),
+          onAction: () => {
+            const cur =
+              snapshotRef.current?.autopilot.find((a) => a.id === latestItem.id) ?? {
+                ...latestItem,
+                status_value: cleanNextStatus,
+              };
+            const dec = clampAutopilotStep(cur.status_value, -1);
+            handleUpdateAutopilot(cur, String(dec), { fromUndo: true });
+          },
+        },
+      );
+    } else if (options?.fromUndo) {
+      showToast(t('autopilot.undoneToast'));
     }
   };
 
@@ -1082,16 +1229,25 @@ const CockpitShell: React.FC<{
 
   // Show Unlock Vault when neither live credentials nor demo mode are active
   if (!creds && !demoMode) {
-    return <UnlockVault onUnlock={handleUnlock} onDemo={handleStartDemo} />;
+    return (
+      <UnlockVault
+        onUnlock={handleUnlock}
+        onDemo={handleStartDemo}
+        isDark={isDark}
+        onToggleTheme={onToggleTheme}
+      />
+    );
   }
 
   return (
-    <div className="min-h-screen bg-canvas text-ink flex flex-col">
+    <div className="min-h-screen bg-canvas dark:bg-slate-950 text-ink dark:text-slate-100 flex flex-col">
       {/* Pinned Top Chrome */}
       <div className="sticky top-0 z-20">
         <Header
           syncState={demoMode ? 'demo' : syncState}
           queuedCount={queuedCount}
+          isDark={isDark}
+          onToggleTheme={onToggleTheme}
           onRefresh={() => {
             if (creds && !demoMode) void syncWithSheet(creds);
           }}
@@ -1099,13 +1255,13 @@ const CockpitShell: React.FC<{
           onOpenSettings={() => setSettingsOpen(true)}
         />
         {demoMode && (
-          <div className="w-full bg-indigosoft-bg border-b border-indigosoft-border px-3 py-1.5">
-            <div className="max-w-lg mx-auto flex items-center justify-between gap-2 text-[11px] font-semibold text-indigosoft-text">
+          <div className="w-full bg-indigosoft-bg dark:bg-indigo-950/50 border-b border-indigosoft-border dark:border-indigo-800/60 px-3 py-1.5">
+            <div className="max-w-lg mx-auto flex items-center justify-between gap-2 text-[11px] font-semibold text-indigosoft-text dark:text-indigo-200">
               <span className="truncate">{t('sync.demoBanner')}</span>
               <button
                 type="button"
                 onClick={handleLockClear}
-                className="px-2.5 py-1 rounded-lg bg-surface border border-indigosoft-border text-[10px] font-bold shrink-0"
+                className="px-2.5 py-1 rounded-lg bg-surface dark:bg-slate-900 border border-indigosoft-border dark:border-indigo-700 text-[10px] font-bold shrink-0"
               >
                 {t('sync.demoConnect')}
               </button>
@@ -1137,6 +1293,7 @@ const CockpitShell: React.FC<{
             dailyFairMeterSeries={dailyFairMeterSeries}
             nowMs={nowMs}
             completedCount={completedHistory.windowToday.length}
+            isDark={isDark}
             onOpenCompleted={(win) => {
               setCompletedWindow(win);
               setCompletedOpen(true);
@@ -1162,6 +1319,7 @@ const CockpitShell: React.FC<{
           <GatekeeperView
             snapshot={activeSnap}
             coreGate={coreGate}
+            isDark={isDark}
             onGoToCore={() => setActiveTab('autopilot')}
             onSimplifyProject={handleSimplifyProject}
             onActivateProject={handleActivateProject}
@@ -1180,6 +1338,7 @@ const CockpitShell: React.FC<{
             waitDueCount={waitingCounts.due72hCount}
             waitRepliedCount={waitingCounts.repliedCount}
             waitDateReadyCount={waitingCounts.dateReadyCount}
+            isDark={isDark}
             onGoToCore={() => setActiveTab('autopilot')}
             onUpdatePrefs={onUpdatePrefs}
             onPinTask={setPinnedTaskId}
@@ -1256,6 +1415,8 @@ const CockpitShell: React.FC<{
         open={brainParkOpen}
         items={activeBrainParkItems}
         onClose={() => setBrainParkOpen(false)}
+        onEditItem={handleEditBrainPark}
+        onDeleteItem={handleDeleteBrainPark}
         onToast={showToast}
       />
 
@@ -1333,9 +1494,24 @@ const CockpitShell: React.FC<{
         <div
           role="status"
           aria-live="polite"
-          className="fixed left-1/2 -translate-x-1/2 bottom-[84px] z-50 px-4 py-2.5 rounded-full bg-ink text-white text-xs font-bold shadow-lg max-w-[90vw] truncate"
+          className="fixed left-1/2 -translate-x-1/2 bottom-[84px] z-50 flex items-center gap-2.5 pl-4 pr-2.5 py-2 rounded-full bg-ink text-white dark:bg-slate-800 dark:text-slate-100 dark:border dark:border-slate-700 text-xs font-bold shadow-lg max-w-[calc(100vw-24px)]"
         >
-          {toast}
+          <span className={toast.actionLabel ? 'truncate' : 'truncate pr-1.5'}>
+            {toast.message}
+          </span>
+          {toast.actionLabel && toast.onAction && (
+            <button
+              type="button"
+              onClick={() => {
+                const fn = toast.onAction;
+                dismissToast();
+                fn?.();
+              }}
+              className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25 dark:bg-teal-500/25 dark:hover:bg-teal-500/35 text-tealsoft-bg dark:text-teal-200 text-xs font-extrabold whitespace-nowrap shrink-0 transition-colors"
+            >
+              {toast.actionLabel}
+            </button>
+          )}
         </div>
       )}
 
@@ -1363,6 +1539,27 @@ function createEmptySnapshot(): KineticSnapshot {
 
 export const App: React.FC = () => {
   const [prefs, setPrefs] = useState<LocalPrefs>(() => loadLocalPrefs());
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return false;
+    return window.matchMedia('(prefers-color-scheme: dark)').matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches);
+    setSystemPrefersDark(mq.matches);
+    if (mq.addEventListener) {
+      mq.addEventListener('change', onChange);
+      return () => mq.removeEventListener('change', onChange);
+    }
+    mq.addListener(onChange);
+    return () => mq.removeListener(onChange);
+  }, []);
+
+  useEffect(() => {
+    applyThemeToDocument(prefs.themeMode, systemPrefersDark);
+  }, [prefs.themeMode, systemPrefersDark]);
 
   const handleUpdatePrefs = useCallback((patch: Partial<LocalPrefs>) => {
     setPrefs((prev) => {
@@ -1372,12 +1569,28 @@ export const App: React.FC = () => {
     });
   }, []);
 
+  const isDark = resolveEffectiveTheme(prefs.themeMode, systemPrefersDark) === 'dark';
+
+  const handleToggleTheme = useCallback(() => {
+    setPrefs((prev) => {
+      const nextTheme = getNextQuickToggleTheme(prev.themeMode, systemPrefersDark);
+      const next = { ...prev, themeMode: nextTheme };
+      saveLocalPrefs(next);
+      return next;
+    });
+  }, [systemPrefersDark]);
+
   return (
     <I18nProvider
       lang={prefs.activeLang}
       setLang={(activeLang) => handleUpdatePrefs({ activeLang })}
     >
-      <CockpitShell prefs={prefs} onUpdatePrefs={handleUpdatePrefs} />
+      <CockpitShell
+        prefs={prefs}
+        isDark={isDark}
+        onToggleTheme={handleToggleTheme}
+        onUpdatePrefs={handleUpdatePrefs}
+      />
     </I18nProvider>
   );
 };
